@@ -1,0 +1,15 @@
+[project]
+name = "solar-data-fetcher"
+version = "0.1.0"
+description = "Data fetching scripts for the Newtonian N-body Solar System Simulator"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "astropy>=6.0",
+    "astroquery>=0.4.7",
+    "pandas>=2.0.0",
+    "numpy>=1.20.0",
+]
+
+[tool.uv]
+package = false
