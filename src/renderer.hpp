@@ -37,7 +37,7 @@ public:
     ~SimulationRenderer();
 
     bool init();
-    void handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, double& sim_speed_factor, bool& is_paused);
+    void handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, double& sim_speed_factor, bool& is_paused, double& current_time_offset, double epoch_jd);
     void render(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::vector<Star>& stars, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd);
     
     bool should_close() const { return close_requested; }

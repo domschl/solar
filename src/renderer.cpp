@@ -6,6 +6,7 @@
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
+#include <chrono>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -262,7 +263,7 @@ void SimulationRenderer::reset_camera(const std::vector<Body>& massive_bodies, c
     }
 }
 
-void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, double& sim_speed_factor, bool& is_paused) {
+void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, double& sim_speed_factor, bool& is_paused, double& current_time_offset, double epoch_jd) {
     if (event.type == SDL_EVENT_QUIT) {
         close_requested = true;
     } 
@@ -334,14 +335,53 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
             case SDLK_A:
                 show_asteroids = !show_asteroids;
                 break;
-            case SDLK_LEFTBRACKET:
-                sim_speed_factor /= 1.5;
-                if (sim_speed_factor < 0.1) sim_speed_factor = 0.1;
+            case SDLK_LEFTBRACKET: {
+                double sign = (sim_speed_factor >= 0.0) ? 1.0 : -1.0;
+                double abs_speed = std::abs(sim_speed_factor);
+                abs_speed /= 1.5;
+                if (abs_speed < 0.1) abs_speed = 0.1;
+                sim_speed_factor = sign * abs_speed;
                 break;
-            case SDLK_RIGHTBRACKET:
-                sim_speed_factor *= 1.5;
-                if (sim_speed_factor > 3.15e7) sim_speed_factor = 3.15e7;
+            }
+            case SDLK_RIGHTBRACKET: {
+                double sign = (sim_speed_factor >= 0.0) ? 1.0 : -1.0;
+                double abs_speed = std::abs(sim_speed_factor);
+                abs_speed *= 1.5;
+                if (abs_speed > 3.15e7) abs_speed = 3.15e7;
+                sim_speed_factor = sign * abs_speed;
                 break;
+            }
+            case SDLK_I:
+                sim_speed_factor = -sim_speed_factor;
+                break;
+            case SDLK_N: {
+                auto time_now = std::chrono::system_clock::now();
+                auto duration = time_now.time_since_epoch();
+                double seconds_since_epoch = std::chrono::duration<double>(duration).count();
+                double now_jd = 2440587.5 + seconds_since_epoch / 86400.0;
+
+                double target_offset = (now_jd - epoch_jd) * 86400.0;
+                double dt_jump = target_offset - current_time_offset;
+                double abs_dt = std::abs(dt_jump);
+
+                // Integrate in steps of max 1800 seconds
+                double step_size = (dt_jump > 0.0) ? 1800.0 : -1800.0;
+                double integrated = 0.0;
+
+                while (integrated < abs_dt) {
+                    double remaining = abs_dt - integrated;
+                    double this_dt = (remaining < 1800.0) ? remaining * (dt_jump > 0.0 ? 1.0 : -1.0) : step_size;
+                    step_physics(massive_bodies, this_dt);
+                    step_physics_massless(massive_bodies, minor_bodies, this_dt);
+                    integrated += std::abs(this_dt);
+                }
+
+                current_time_offset = target_offset;
+                reset_trails(massive_bodies);
+                reset_trails(minor_bodies);
+                std::cout << "Reset simulation time to system time 'now': JD " << now_jd << std::endl;
+                break;
+            }
             case SDLK_LEFT: {
                 double step = (SDL_GetModState() & SDL_KMOD_SHIFT) ? 0.01 : 0.05;
                 camera.yaw -= step;
@@ -1060,9 +1100,12 @@ void SimulationRenderer::draw_sky_and_horizon(const std::vector<Body>& massive_b
             float x1 = i * step_x;
             float x2 = (i + 1) * step_x;
 
-            // Generate deterministic height using combinations of sines
-            float h1 = 20.0f * std::sin(x1 * 0.03f) + 8.0f * std::cos(x1 * 0.08f) + 4.0f * std::sin(x1 * 0.2f);
-            float h2 = 20.0f * std::sin(x2 * 0.03f) + 8.0f * std::cos(x2 * 0.08f) + 4.0f * std::sin(x2 * 0.2f);
+            double az1 = camera.yaw + std::atan2(x1 - window_width / 2.0, f);
+            double az2 = camera.yaw + std::atan2(x2 - window_width / 2.0, f);
+
+            // Generate deterministic height using combinations of sines of the look-azimuth
+            float h1 = 30.0f + 15.0f * std::sin(az1 * 12.0) + 6.0f * std::cos(az1 * 35.0) + 3.0f * std::sin(az1 * 90.0);
+            float h2 = 30.0f + 15.0f * std::sin(az2 * 12.0) + 6.0f * std::cos(az2 * 35.0) + 3.0f * std::sin(az2 * 90.0);
 
             // Scale flattening based on body flatness
             if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
@@ -1122,10 +1165,54 @@ void SimulationRenderer::draw_string(const std::string& str, float x, float y, f
     }
 }
 
+static std::string jd_to_gregorian_str(double jd) {
+    double jd_adj = jd + 0.5;
+    long long I = (long long)std::floor(jd_adj);
+    double F = jd_adj - I;
+
+    long long B = I + 1524;
+    long long C = (long long)((B - 122.1) / 365.25);
+    long long D = (long long)(365.25 * C);
+    long long E = (long long)((B - D) / 30.6001);
+
+    int day = (int)(B - D - (long long)(30.6001 * E));
+    int month = (int)((E < 14) ? (E - 1) : (E - 13));
+    int year = (int)((month > 2) ? (C - 4716) : (C - 4715));
+
+    double day_frac = F * 24.0;
+    int hour = (int)std::floor(day_frac);
+    double min_frac = (day_frac - hour) * 60.0;
+    int minute = (int)std::floor(min_frac);
+    double sec_frac = (min_frac - minute) * 60.0;
+    int second = (int)std::round(sec_frac);
+
+    if (second >= 60) {
+        second = 0;
+        minute++;
+        if (minute >= 60) {
+            minute = 0;
+            hour++;
+            if (hour >= 24) {
+                hour = 0;
+                day++;
+            }
+        }
+    }
+
+    std::stringstream ss;
+    ss << year << "-" 
+       << std::setfill('0') << std::setw(2) << month << "-" 
+       << std::setfill('0') << std::setw(2) << day << " " 
+       << std::setfill('0') << std::setw(2) << hour << ":" 
+       << std::setfill('0') << std::setw(2) << minute << ":" 
+       << std::setfill('0') << std::setw(2) << second;
+    return ss.str();
+}
+
 void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd) {
     // 1. Draw dashboard container (Glassmorphic dark panel at top-left)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect panel_rect = { 15.0f, 15.0f, 380.0f, 310.0f };
+    SDL_FRect panel_rect = { 15.0f, 15.0f, 380.0f, 340.0f };
     SDL_RenderFillRect(renderer, &panel_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &panel_rect);
@@ -1136,19 +1223,21 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     SDL_SetRenderDrawColor(renderer, 220, 220, 255, 255);
     std::stringstream ss;
     ss << "Epoch Date: " << epoch_date << "\n";
-    ss << "Current JD: " << std::fixed << std::setprecision(4) << current_jd << "\n";
+    ss << "Current JD: " << std::fixed << std::setprecision(4) << current_jd 
+       << " (" << jd_to_gregorian_str(current_jd) << ")\n";
     
     double elapsed_days = current_time_offset / 86400.0;
-    if (elapsed_days > 365.25) {
+    if (std::abs(elapsed_days) > 365.25) {
         ss << "Elapsed:    " << std::fixed << std::setprecision(2) << (elapsed_days / 365.25) << " years\n";
     } else {
         ss << "Elapsed:    " << std::fixed << std::setprecision(1) << elapsed_days << " days\n";
     }
 
-    double warp_days_sec = sim_speed_factor / 86400.0;
+    double warp_days_sec = std::abs(sim_speed_factor) / 86400.0;
     ss << "Time Warp:  ";
+    if (sim_speed_factor < 0.0) ss << "-";
     if (warp_days_sec < 0.1) {
-        ss << std::fixed << std::setprecision(3) << warp_days_sec << " d/s (dt=" << sim_speed_factor/3600.0 << " hrs)\n";
+        ss << std::fixed << std::setprecision(3) << warp_days_sec << " d/s (dt=" << std::abs(sim_speed_factor)/3600.0 << " hrs)\n";
     } else if (warp_days_sec > 30.0) {
         ss << std::fixed << std::setprecision(1) << (warp_days_sec / 365.25) << " yrs/s\n";
     } else {
@@ -1189,7 +1278,8 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     ss << "Earth drift: " << std::fixed << std::setprecision(3) << (drift / 1000.0) << " km\n";
     
     // Keyboard instructions shortcut guide
-    ss << "Hotkeys:    [P] Viewpoint | [Tab] Focus | [Arrows] Look Dir | [Space] Pause";
+    ss << "Hotkeys:    [N] Now | [I] Reverse | [P] POI | [Tab] Focus\n"
+       << "            [Arrows] Look Dir | [Space] Pause";
     
     draw_string(ss.str(), 25.0f, 55.0f, 1.0f);
 

@@ -68,7 +68,7 @@ int main(int argc, char* argv[]) {
         // Process OS Window Events
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            sim_renderer.handle_event(event, massive_bodies, minor_bodies, sim_speed_factor, is_paused);
+            sim_renderer.handle_event(event, massive_bodies, minor_bodies, sim_speed_factor, is_paused, current_time_offset, epoch_jd);
         }
 
         // Physics Solver Execution
@@ -99,7 +99,7 @@ int main(int argc, char* argv[]) {
                 max_dt = 1800.0; // Planets and deep space
             }
 
-            int substeps = (int)std::ceil(simulated_time_step / max_dt);
+            int substeps = (int)std::ceil(std::abs(simulated_time_step) / max_dt);
             if (substeps < 1) substeps = 1;
             if (substeps > 2000) substeps = 2000; // Cap to prevent simulation hang
 

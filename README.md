@@ -12,7 +12,7 @@ A high-performance Newtonian gravity simulation of the solar system featuring **
   - *Venera 13 Spot (Venus)*: Experience the slow daylight transits under a thick yellowish sky.
   - *Huygens Landing (Titan)*: Observe Saturn rising/setting along the horizon in an orange hazy sky.
 - **True Rotational Geometries**: Simulates rotation speeds, obliquities, pole tilts (RA/Dec coordinates of the north pole), and Prime Meridian angles ($W_0$) for major planetary bodies based on real IAU pole models.
-- **Horizon & Atmosphere Rendering**: Draws day/night vertical color gradient skies based on local Sun altitudes, featuring glowing scattering halos around the Sun and custom mountain silhouette horizons matching the body type.
+- **Horizon & Atmosphere Rendering**: Draws day/night vertical color gradient skies based on local Sun altitudes, featuring glowing scattering halos around the Sun and custom mountain silhouette horizons matching the body type. Silhouettes rotate dynamically relative to the line-of-sight Azimuth.
 - **CPU-Based UV Spherical Planet Texturing**: Decodes equirectangular 1K planetary maps using Sean Barrett's header-only `stb_image.h` and maps them onto spheres using a custom software UV mapper with Lambertian lighting shading (visualizing planetary phases).
 
 ---
@@ -66,7 +66,9 @@ cmake --build build --config Release
 ### Simulation Controls
 - **`[P]`**: Cycle viewpoints (Space Overview -> Munich, Germany -> Apollo 17 -> Mare Orientale Limb -> Gale Crater -> Venera 13 -> Huygens Landing -> Space Overview).
 - **`[Space]`**: Pause / Resume physics propagation.
-- **`[` and `]`**: Decrease / Increase simulation time warp speed.
+- **`[` and `]`**: Decrease / Increase simulation time warp speed (magnitude).
+- **`[I]`**: Invert time direction (flips simulation speed to positive or negative to run backwards).
+- **`[N]`**: Reset simulation to the current real-world time ("now") and catch up coordinates.
 - **`[S]`**: Toggle background stars ON / OFF.
 - **`[A]`**: Toggle asteroids and comets display ON / OFF.
 - **`[T]`**: Toggle orbital trails.
