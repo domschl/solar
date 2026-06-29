@@ -169,7 +169,8 @@ bool SimulationRenderer::init() {
 
     // Load textures
     std::vector<std::string> tex_names = {
-        "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto"
+        "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
+        "io", "europa", "ganymede", "callisto", "titan", "triton", "charon", "enceladus", "miranda", "oberon", "titania", "ceres"
     };
     for (const auto& name : tex_names) {
         std::string path = "textures/" + name + ".jpg";
@@ -1611,6 +1612,10 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
         if (logarithmic_size) {
             double log_val = std::log10(b.radius);
             log_radius = std::max(2.0, (log_val - 3.5) * 2.5);
+            // Scale down moons in logarithmic mode to keep them from covering the parent planet
+            if (b.parent != "" && b.parent != "10") {
+                log_radius = std::max(1.5, log_radius * 0.35);
+            }
         }
         float render_radius = (float)(logarithmic_size ? std::max(physical_radius, log_radius) : physical_radius);
         if (render_radius < 1.5f) render_radius = 1.5f;

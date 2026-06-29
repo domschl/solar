@@ -669,7 +669,20 @@ def main() -> None:
         "saturn.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/saturnmap.jpg",
         "uranus.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/uranusmap.jpg",
         "neptune.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/neptunemap.jpg",
-        "pluto.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/plutomap1k.jpg"
+        "pluto.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/plutomap1k.jpg",
+        # Major Moons & Dwarf Planets (from CSS-Sol-Star-System open source assets)
+        "io.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/io.jpg",
+        "europa.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/europa.jpg",
+        "ganymede.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/ganymede.jpg",
+        "callisto.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/callisto.jpg",
+        "titan.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/titan.jpg",
+        "triton.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/triton.jpg",
+        "charon.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/charon.jpg",
+        "enceladus.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/enceladus.jpg",
+        "miranda.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/miranda.jpg",
+        "oberon.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/oberon.jpg",
+        "titania.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/titania.jpg",
+        "ceres.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/ceres.jpg"
     }
     
     os.makedirs("textures", exist_ok=True)
