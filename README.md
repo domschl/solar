@@ -72,3 +72,11 @@ cmake --build build --config Release
 - [src/renderer.hpp](file:///Users/dsc/Codeberg/solar/src/renderer.hpp): Declares the renderer parameters.
 - [src/renderer.cpp](file:///Users/dsc/Codeberg/solar/src/renderer.cpp): Implements the coordinate projection matrix ([project](file:///Users/dsc/Codeberg/solar/src/renderer.cpp#L292) and [project_star](file:///Users/dsc/Codeberg/solar/src/renderer.cpp#L326)) and the Sinclair 8x8 font HUD.
 - [src/main.cpp](file:///Users/dsc/Codeberg/solar/src/main.cpp): Program entry loop driving the sub-stepping physics engine and coordinating frames.
+
+---
+
+## Credits and Acknowledgements
+
+- **Planetary Textures**: Equirectangular projection maps for the Sun, planets, and moons are sourced from Jerome Etienne's open-source [threex.planets](https://github.com/jeromeetienne/threex.planets) project, which contains images originally compiled from NASA, ESA, Solar System Scope, and Planet Pixel Emporium.
+- **Image Loading Library (`stb_image.h`)**: Single-header image parsing library written by Sean Barrett (nothings) and community contributors. Released under the Public Domain (MIT License option).
+
