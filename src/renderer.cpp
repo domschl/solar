@@ -1772,8 +1772,30 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
         // Label name
         bool is_major = (b.parent == "" || b.parent == "10" || b.id == "301" || camera.distance < 1.0e10);
         if (is_major && show_ui) {
-            SDL_SetRenderDrawColor(renderer, 200, 200, 230, 200);
-            draw_string(b.name, sx + render_radius + 5.0f, sy - 4.0f, 1.0f);
+            bool draw_label = true;
+            // If it's a moon (has a parent planet), hide its label if it's too close on-screen to its parent
+            if (b.parent != "" && b.parent != "10") {
+                const Body* parent_body = nullptr;
+                for (const auto& pb : massive_bodies) {
+                    if (pb.id == b.parent) {
+                        parent_body = &pb;
+                        break;
+                    }
+                }
+                if (parent_body) {
+                    float psx, psy, psz;
+                    project(parent_body->pos[0], parent_body->pos[1], parent_body->pos[2], psx, psy, psz, massive_bodies, minor_bodies);
+                    double screen_dist = std::sqrt(std::pow(sx - psx, 2) + std::pow(sy - psy, 2));
+                    if (screen_dist < 22.0) { // If closer than 22 pixels, hide moon label to prevent overlap
+                        draw_label = false;
+                    }
+                }
+            }
+
+            if (draw_label) {
+                SDL_SetRenderDrawColor(renderer, 200, 200, 230, 200);
+                draw_string(b.name, sx + render_radius + 5.0f, sy - 4.0f, 1.0f);
+            }
         }
     }
 
