@@ -90,6 +90,6 @@ cmake --build build --config Release
 
 ## Credits and Acknowledgements
 
-- **Planetary Textures**: Equirectangular projection maps for the Sun, planets, and Earth's Moon are sourced from Jerome Etienne's open-source [threex.planets](https://github.com/jeromeetienne/threex.planets) project. Equirectangular textures for major moons (Io, Europa, Ganymede, Callisto, Titan, Triton, Charon, Enceladus, Miranda, Oberon, Titania) and Ceres are sourced from the open-source [CSS-Sol-Star-System](https://github.com/i-Echelon/CSS-Sol-Star-System) repository. All images are originally compiled or derived from NASA, ESA, Solar System Scope, and USGS planetary maps.
+- **Planetary Textures**: Equirectangular projection maps for the Sun, planets, and Earth's Moon are sourced from Jerome Etienne's open-source [threex.planets](https://github.com/jeromeetienne/threex.planets) project. Equirectangular textures for major moons (Io, Europa, Ganymede, Callisto, Titan, Triton, Charon, Enceladus, Miranda, Oberon, Titania), the Earth's cloud overlay, and Ceres are sourced from the open-source [CSS-Sol-Star-System](https://github.com/i-Echelon/CSS-Sol-Star-System) repository. All images are originally compiled or derived from NASA, ESA, Solar System Scope, and USGS planetary maps.
 - **Image Loading Library (`stb_image.h`)**: Single-header image parsing library written by Sean Barrett (nothings) and community contributors. Released under the Public Domain (MIT License option).
 

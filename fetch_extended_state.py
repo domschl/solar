@@ -682,7 +682,8 @@ def main() -> None:
         "miranda.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/miranda.jpg",
         "oberon.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/oberon.jpg",
         "titania.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/titania.jpg",
-        "ceres.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/ceres.jpg"
+        "ceres.jpg": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/ceres.jpg",
+        "earth_clouds.png": "https://raw.githubusercontent.com/i-Echelon/CSS-Sol-Star-System/master/graphics/planets/earthClouds.png"
     }
     
     os.makedirs("textures", exist_ok=True)

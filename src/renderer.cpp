@@ -170,10 +170,18 @@ bool SimulationRenderer::init() {
     // Load textures
     std::vector<std::string> tex_names = {
         "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
-        "io", "europa", "ganymede", "callisto", "titan", "triton", "charon", "enceladus", "miranda", "oberon", "titania", "ceres"
+        "io", "europa", "ganymede", "callisto", "titan", "triton", "charon", "enceladus", "miranda", "oberon", "titania", "ceres",
+        "earth_clouds"
     };
     for (const auto& name : tex_names) {
         std::string path = "textures/" + name + ".jpg";
+        FILE* test_file = std::fopen(path.c_str(), "rb");
+        if (test_file) {
+            std::fclose(test_file);
+        } else {
+            path = "textures/" + name + ".png";
+        }
+
         int w, h, channels;
         unsigned char* data = stbi_load(path.c_str(), &w, &h, &channels, 4); // force RGBA
         if (data) {
@@ -904,6 +912,15 @@ void SimulationRenderer::draw_textured_sphere(float cx, float cy, float radius, 
     std::string name = body.name;
     for (auto& c : name) c = std::tolower(static_cast<unsigned char>(c));
 
+    // Lookup cloud texture for Earth
+    const Texture* cloud_tex = nullptr;
+    if (body.id == "399" || body.name == "Earth" || name == "earth") {
+        auto c_it = body_textures.find("earth_clouds");
+        if (c_it != body_textures.end() && c_it->second.data) {
+            cloud_tex = &c_it->second;
+        }
+    }
+
     // Lookup texture
     auto it = body_textures.find(name);
     if (it == body_textures.end() || !it->second.data) {
@@ -1000,6 +1017,28 @@ void SimulationRenderer::draw_textured_sphere(float cx, float cy, float radius, 
             unsigned char G = tex.data[idx+1];
             unsigned char B = tex.data[idx+2];
             unsigned char A = tex.data[idx+3];
+
+            if (cloud_tex) {
+                double u_clouds = u + current_t_j2000 * 2.0e-6;
+                u_clouds = std::fmod(u_clouds, 1.0);
+                if (u_clouds < 0.0) u_clouds += 1.0;
+
+                int ctx = (int)(u_clouds * (cloud_tex->width - 1));
+                int cty = (int)(v * (cloud_tex->height - 1));
+                if (ctx < 0) ctx = 0; if (ctx >= cloud_tex->width) ctx = cloud_tex->width - 1;
+                if (cty < 0) cty = 0; if (cty >= cloud_tex->height) cty = cloud_tex->height - 1;
+
+                int c_idx = (cty * cloud_tex->width + ctx) * 4;
+                unsigned char c_R = cloud_tex->data[c_idx];
+                unsigned char c_G = cloud_tex->data[c_idx+1];
+                unsigned char c_B = cloud_tex->data[c_idx+2];
+                unsigned char c_A = cloud_tex->data[c_idx+3];
+
+                double alpha_c = (c_A / 255.0) * 0.85;
+                R = (unsigned char)(R * (1.0 - alpha_c) + c_R * alpha_c);
+                G = (unsigned char)(G * (1.0 - alpha_c) + c_G * alpha_c);
+                B = (unsigned char)(B * (1.0 - alpha_c) + c_B * alpha_c);
+            }
 
             // Lambertian light shading
             double dot_l = nx * Lx + ny * Ly + nz * Lz;
@@ -1160,6 +1199,105 @@ void SimulationRenderer::draw_sky_and_horizon(const std::vector<Body>& massive_b
         SDL_SetRenderDrawColor(renderer, ground_color[0], ground_color[1], ground_color[2], 255);
         SDL_FRect ground_rect = { 0.0f, (float)start_y, (float)window_width, (float)(window_height - start_y) };
         SDL_RenderFillRect(renderer, &ground_rect);
+
+        // If it's the Moon, draw procedural craters and rocks!
+        if (poi.body_name == "Moon") {
+            double cos_y = std::cos(camera.yaw);
+            double sin_y = std::sin(camera.yaw);
+            double cos_p = std::cos(camera.pitch);
+            double sin_p = std::sin(camera.pitch);
+
+            // Local projection lambda
+            auto project_local = [&](double vE, double vN, double vZ, float& sx, float& sy, double& z_cam) -> bool {
+                double x_cam = vE * cos_y - vN * sin_y;
+                double y_cam = -vE * sin_p * sin_y - vN * sin_p * cos_y + vZ * cos_p;
+                z_cam = vE * cos_p * sin_y + vN * cos_p * cos_y + vZ * sin_p;
+                if (z_cam <= 0.1) return false;
+                sx = (float)(window_width / 2.0 + (x_cam / z_cam) * f);
+                sy = (float)(window_height / 2.0 - (y_cam / z_cam) * f);
+                return true;
+            };
+
+            // Seed deterministic random generator
+            uint32_t seed = (uint32_t)(std::abs(poi.latitude) * 1e5 + std::abs(poi.longitude) * 1e3 + 12345);
+            auto rand_float = [&]() -> float {
+                seed = seed * 1664525 + 1013904223;
+                return (float)(seed & 0xFFFF) / 65535.0f;
+            };
+
+            // A. Draw craters (drawn first, furthest to closest)
+            struct ProceduralItem {
+                double vE, vN, vZ, size;
+            };
+            std::vector<ProceduralItem> craters;
+            for (int i = 0; i < 25; ++i) {
+                double vN = 5.0 + 200.0 * rand_float();
+                double vE = -120.0 + 240.0 * rand_float();
+                double size = 1.0 + 4.0 * rand_float(); // radius in meters
+                craters.push_back({vE, vN, -1.5, size});
+            }
+            std::sort(craters.begin(), craters.end(), [](const ProceduralItem& a, const ProceduralItem& b) {
+                return a.vN > b.vN;
+            });
+
+            for (const auto& c : craters) {
+                float sx, sy;
+                double z_cam;
+                if (project_local(c.vE, c.vN, c.vZ, sx, sy, z_cam)) {
+                    float c_radius = (float)(c.size / z_cam * f);
+                    if (c_radius >= 2.0f && sy >= start_y) {
+                        // Crater bowl shadow (dark)
+                        SDL_SetRenderDrawColor(renderer, (Uint8)std::max(0, ground_color[0] - 15), (Uint8)std::max(0, ground_color[1] - 15), (Uint8)std::max(0, ground_color[2] - 15), 255);
+                        draw_filled_circle(sx, sy, c_radius);
+                        
+                        // Sunlit rim crescent
+                        double sun_len = std::sqrt(sun_vE*sun_vE + sun_vN*sun_vN);
+                        if (sun_len > 0.0) {
+                            float ox = (float)((sun_vE / sun_len) * c_radius * 0.2f);
+                            float oy = (float)((sun_vN / sun_len) * c_radius * 0.2f);
+                            
+                            SDL_SetRenderDrawColor(renderer, (Uint8)std::min(255, ground_color[0] + 15), (Uint8)std::min(255, ground_color[1] + 15), (Uint8)std::min(255, ground_color[2] + 15), 255);
+                            draw_filled_circle(sx + ox, sy + oy, c_radius * 0.95f);
+                            
+                            SDL_SetRenderDrawColor(renderer, (Uint8)std::max(0, ground_color[0] - 15), (Uint8)std::max(0, ground_color[1] - 15), (Uint8)std::max(0, ground_color[2] - 15), 255);
+                            draw_filled_circle(sx, sy, c_radius * 0.88f);
+                        }
+                    }
+                }
+            }
+
+            // B. Draw rocks (drawn on top of craters)
+            std::vector<ProceduralItem> rocks;
+            for (int i = 0; i < 150; ++i) {
+                double vN = 2.0 + 150.0 * rand_float();
+                double vE = -80.0 + 160.0 * rand_float();
+                double size = 0.1 + 0.8 * rand_float(); // radius in meters
+                rocks.push_back({vE, vN, -1.5, size});
+            }
+            std::sort(rocks.begin(), rocks.end(), [](const ProceduralItem& a, const ProceduralItem& b) {
+                return a.vN > b.vN;
+            });
+
+            for (const auto& r : rocks) {
+                float sx, sy;
+                double z_cam;
+                if (project_local(r.vE, r.vN, r.vZ, sx, sy, z_cam)) {
+                    float r_size = (float)(r.size / z_cam * f);
+                    if (r_size >= 1.0f && sy >= start_y) {
+                        SDL_SetRenderDrawColor(renderer, (Uint8)std::min(255, ground_color[0] + 25), (Uint8)std::min(255, ground_color[1] + 25), (Uint8)std::min(255, ground_color[2] + 25), 255);
+                        draw_filled_circle(sx, sy, r_size);
+                        
+                        double sun_len = std::sqrt(sun_vE*sun_vE + sun_vN*sun_vN);
+                        if (sun_len > 0.0) {
+                            float shx = sx - (float)((sun_vE / sun_len) * r_size * 0.5f);
+                            float shy = sy - (float)((sun_vN / sun_len) * r_size * 0.5f);
+                            SDL_SetRenderDrawColor(renderer, (Uint8)std::max(0, ground_color[0] - 25), (Uint8)std::max(0, ground_color[1] - 25), (Uint8)std::max(0, ground_color[2] - 25), 255);
+                            SDL_RenderPoint(renderer, shx, shy);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // 3. Draw Sunset Glow centered on the Sun
@@ -1190,7 +1328,36 @@ void SimulationRenderer::draw_sky_and_horizon(const std::vector<Body>& massive_b
     // 4. Draw Mountains/Hills Silhouette along the horizon
     int mountain_base = std::max(0, y_horizon);
     if (mountain_base < window_height) {
-        // Slightly darker than the ground for contrast
+        // A. Background mountain range (drawn first, softer/lighter color)
+        unsigned char bg_r = (unsigned char)(ground_color[0] * 0.85);
+        unsigned char bg_g = (unsigned char)(ground_color[1] * 0.85);
+        unsigned char bg_b = (unsigned char)(ground_color[2] * 0.85);
+        SDL_SetRenderDrawColor(renderer, bg_r, bg_g, bg_b, 255);
+
+        int num_points_bg = 45;
+        float step_x_bg = (float)window_width / (num_points_bg - 1);
+        for (int i = 0; i < num_points_bg - 1; ++i) {
+            float x1 = i * step_x_bg;
+            float x2 = (i + 1) * step_x_bg;
+
+            double az1 = camera.yaw + std::atan2(x1 - window_width / 2.0, f);
+            double az2 = camera.yaw + std::atan2(x2 - window_width / 2.0, f);
+
+            // Large, sweeping distant hills
+            float h1 = 20.0f + 18.0f * std::sin(az1 * 5.0) + 8.0f * std::cos(az1 * 11.0);
+            float h2 = 20.0f + 18.0f * std::sin(az2 * 5.0) + 8.0f * std::cos(az2 * 11.0);
+
+            if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
+            if (poi.body_name == "Titan") { h1 *= 0.4f; h2 *= 0.4f; }
+
+            float max_h = std::max(h1, h2);
+            if (max_h > 0.0f) {
+                SDL_FRect slice = { x1, (float)y_horizon - max_h, step_x_bg + 1.0f, max_h + 10.0f };
+                SDL_RenderFillRect(renderer, &slice);
+            }
+        }
+
+        // B. Foreground mountain range (drawn second, darker color for contrast)
         unsigned char sil_r = (unsigned char)(ground_color[0] * 0.7);
         unsigned char sil_g = (unsigned char)(ground_color[1] * 0.7);
         unsigned char sil_b = (unsigned char)(ground_color[2] * 0.7);
@@ -1205,18 +1372,13 @@ void SimulationRenderer::draw_sky_and_horizon(const std::vector<Body>& massive_b
             double az1 = camera.yaw + std::atan2(x1 - window_width / 2.0, f);
             double az2 = camera.yaw + std::atan2(x2 - window_width / 2.0, f);
 
-            // Generate deterministic height using combinations of sines of the look-azimuth
+            // Jagged, closer foreground hills
             float h1 = 30.0f + 15.0f * std::sin(az1 * 12.0) + 6.0f * std::cos(az1 * 35.0) + 3.0f * std::sin(az1 * 90.0);
             float h2 = 30.0f + 15.0f * std::sin(az2 * 12.0) + 6.0f * std::cos(az2 * 35.0) + 3.0f * std::sin(az2 * 90.0);
 
-            // Scale flattening based on body flatness
             if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
             if (poi.body_name == "Titan") { h1 *= 0.4f; h2 *= 0.4f; }
 
-            float y1 = y_horizon - h1;
-            float y2 = y_horizon - h2;
-
-            // Fill small rectangle slices under the jagged horizon
             float max_h = std::max(h1, h2);
             if (max_h > 0.0f) {
                 SDL_FRect slice = { x1, (float)y_horizon - max_h, step_x + 1.0f, max_h + 10.0f };
@@ -1749,6 +1911,11 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
         } else if (b.parent == "10" && b.radius > 5e6 && current_poi_index == -1) {
             SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 50);
             draw_filled_circle(sx, sy, render_radius * 1.5f);
+        } else if ((b.id == "399" || b.id == "299") && current_poi_index != -1) {
+            SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 30);
+            draw_filled_circle(sx, sy, render_radius * 1.15f);
+            SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 65);
+            draw_filled_circle(sx, sy, render_radius * 1.05f);
         }
 
         // Draw Planet Body (textured sphere or solid fallback)
