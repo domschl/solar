@@ -504,25 +504,25 @@ static void j2000_to_body_fixed(double vx, double vy, double vz,
 static void body_fixed_to_j2000(double bx, double by, double bz,
                                 double alpha0, double delta0, double W,
                                 double& vx, double& vy, double& vz) {
-    // 1. Rotate around Z by -W
+    // 1. Rotate around Z by -W (inverse)
     double cos3 = std::cos(W);
-    double sin3 = -std::sin(W); // inverse
+    double sin3 = std::sin(W);
     double rx2 = bx * cos3 - by * sin3;
     double ry2 = bx * sin3 + by * cos3;
     double rz2 = bz;
 
-    // 2. Rotate around X by -(90 deg - delta0)
+    // 2. Rotate around X by -(90 deg - delta0) (inverse)
     double angle2 = M_PI_2 - delta0;
     double cos2 = std::cos(angle2);
-    double sin2 = -std::sin(angle2); // inverse
+    double sin2 = std::sin(angle2);
     double rx1 = rx2;
     double ry1 = ry2 * cos2 - rz2 * sin2;
     double rz1 = ry2 * sin2 + rz2 * cos2;
 
-    // 3. Rotate around Z by -(alpha0 + 90 deg)
+    // 3. Rotate around Z by -(alpha0 + 90 deg) (inverse)
     double angle1 = alpha0 + M_PI_2;
     double cos1 = std::cos(angle1);
-    double sin1 = -std::sin(angle1); // inverse
+    double sin1 = std::sin(angle1);
     vx = rx1 * cos1 - ry1 * sin1;
     vy = rx1 * sin1 + ry1 * cos1;
     vz = rz1;
@@ -614,7 +614,7 @@ void SimulationRenderer::project_surface(double x, double y, double z, float& sx
     double sin_p = std::sin(camera.pitch);
 
     double x_cam = vE * cos_y - vN * sin_y;
-    double y_cam = vE * sin_p * sin_y + vN * sin_p * cos_y - vZ * cos_p;
+    double y_cam = -vE * sin_p * sin_y - vN * sin_p * cos_y + vZ * cos_p;
     double z_cam = vE * cos_p * sin_y + vN * cos_p * cos_y + vZ * sin_p;
 
     if (z_cam <= 1.0) { // Behind screen
@@ -691,7 +691,7 @@ void SimulationRenderer::project_star_surface(double ra, double dec, float& sx, 
     double sin_p = std::sin(camera.pitch);
 
     double x_cam = vE * cos_y - vN * sin_y;
-    double y_cam = vE * sin_p * sin_y + vN * sin_p * cos_y - vZ * cos_p;
+    double y_cam = -vE * sin_p * sin_y - vN * sin_p * cos_y + vZ * cos_p;
     double z_cam = vE * cos_p * sin_y + vN * cos_p * cos_y + vZ * sin_p;
 
     if (z_cam <= 0.01) {
