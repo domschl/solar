@@ -123,7 +123,7 @@ SimulationRenderer::SimulationRenderer(int width, int height)
     pois = {
         {"Munich, Germany", "Earth", 48.1351 * M_PI / 180.0, 11.5820 * M_PI / 180.0, 519.0, "Sky above Munich"},
         {"Apollo 17 Landing Spot", "Moon", 20.1908 * M_PI / 180.0, 30.7717 * M_PI / 180.0, 0.0, "Taurus-Littrow Valley"},
-        {"Mare Orientale Limb", "Moon", -19.4 * M_PI / 180.0, -92.8 * M_PI / 180.0, 0.0, "Witness Earthrise due to libration"},
+        {"Mare Orientale Limb", "Moon", -19.4 * M_PI / 180.0, -88.5 * M_PI / 180.0, 0.0, "Witness Earthrise due to libration"},
         {"Gale Crater (Mars)", "Mars", -4.5895 * M_PI / 180.0, 137.4417 * M_PI / 180.0, 0.0, "Curiosity Rover landing site"},
         {"Venera 13 Spot (Venus)", "Venus", -7.5 * M_PI / 180.0, 303.0 * M_PI / 180.0, 0.0, "Venusian Orange Horizon"},
         {"Huygens Landing (Titan)", "Titan", -10.2 * M_PI / 180.0, -192.4 * M_PI / 180.0, 0.0, "Saturn observer spot"}
