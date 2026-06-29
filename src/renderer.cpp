@@ -1576,7 +1576,7 @@ static std::string jd_to_gregorian_str(double jd) {
 void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd) {
     // 1. Draw dashboard container (Glassmorphic dark panel at top-left)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect panel_rect = { 15.0f, 15.0f, 475.0f, 250.0f };
+    SDL_FRect panel_rect = { 15.0f, 15.0f, 390.0f, 170.0f };
     SDL_RenderFillRect(renderer, &panel_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &panel_rect);
@@ -1642,7 +1642,8 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     ss << "Earth drift: " << std::fixed << std::setprecision(3) << (drift / 1000.0) << " km\n";
     
     // Keyboard instructions shortcut guide
-    ss << "Hotkeys:    [N] Now | [I] Reverse | [P] POI | [Tab] Focus\n"
+    ss << "Hotkeys:    [N] Now | [I] Reverse\n"
+       << "            [P] POI | [Tab] Focus\n"
        << "            [Arrows] Look Dir | [Space] Pause";
     
     draw_string(ss.str(), 25.0f, 55.0f, 1.0f);
@@ -1730,7 +1731,7 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
 
     // 3. Draw Legend / Quick Shortcuts at top-right
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect help_rect = { window_width - 295.0f, 15.0f, 280.0f, 280.0f };
+    SDL_FRect help_rect = { window_width - 295.0f, 15.0f, 280.0f, 180.0f };
     SDL_RenderFillRect(renderer, &help_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &help_rect);
@@ -1759,15 +1760,15 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
 
     // 4. Draw list of major bodies at the right (sidebar)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect list_rect = { window_width - 295.0f, 305.0f, 280.0f, 320.0f };
+    SDL_FRect list_rect = { window_width - 295.0f, 205.0f, 280.0f, 420.0f };
     SDL_RenderFillRect(renderer, &list_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &list_rect);
 
     SDL_SetRenderDrawColor(renderer, 0, 180, 255, 255);
-    draw_string("CELESTIAL BODIES", window_width - 285.0f, 315.0f, 1.0f);
+    draw_string("CELESTIAL BODIES", window_width - 285.0f, 215.0f, 1.0f);
 
-    float item_y = 340.0f;
+    float item_y = 240.0f;
     for (size_t i = 0; i < massive_bodies.size(); ++i) {
         const auto& b = massive_bodies[i];
         bool is_major = (b.parent == "" || b.parent == "10" || b.id == "301" || b.id == "606" || b.id == "503");
