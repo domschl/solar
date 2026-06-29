@@ -644,5 +644,39 @@ def main() -> None:
         json.dump(output_data, f, indent=4)
     print(f"\nSaved extended state to {args.output}")
 
+    # 7. Download Planet Textures
+    print("\n--- 7. Downloading Planet Textures ---")
+    texture_urls = {
+        "sun.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/sunmap.jpg",
+        "mercury.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/mercurymap.jpg",
+        "venus.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/venusmap.jpg",
+        "earth.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/earthmap1k.jpg",
+        "moon.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/moonmap1k.jpg",
+        "mars.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/marsmap1k.jpg",
+        "jupiter.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/jupitermap.jpg",
+        "saturn.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/saturnmap.jpg",
+        "uranus.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/uranusmap.jpg",
+        "neptune.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/neptunemap.jpg",
+        "pluto.jpg": "https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/plutomap1k.jpg"
+    }
+    
+    os.makedirs("textures", exist_ok=True)
+    for filename, url in texture_urls.items():
+        dest_path = os.path.join("textures", filename)
+        if os.path.exists(dest_path):
+            print(f"  Texture {filename} already exists (cached).")
+            continue
+            
+        print(f"  Downloading {filename}...", end="", flush=True)
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, context=ctx, timeout=15) as response:
+                content = response.read()
+            with open(dest_path, "wb") as tex_f:
+                tex_f.write(content)
+            print(f" Succeeded ({len(content)} bytes).")
+        except Exception as e:
+            print(f" FAILED: {e}")
+
 if __name__ == "__main__":
     main()
