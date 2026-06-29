@@ -93,8 +93,10 @@ private:
 
     void draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd);
     void draw_filled_circle(float cx, float cy, float radius);
+    void draw_filled_ellipse(float cx, float cy, float rx, float ry);
     void draw_textured_sphere(float cx, float cy, float radius, const Body& body, const std::vector<Body>& massive_bodies);
-    void draw_sky_and_horizon(const std::vector<Body>& massive_bodies);
+    void draw_sky_background(const std::vector<Body>& massive_bodies);
+    void draw_ground_and_mountains(const std::vector<Body>& massive_bodies);
     
     void draw_char(char c, float x, float y, float scale = 1.0f);
     void draw_string(const std::string& str, float x, float y, float scale = 1.0f);
