@@ -1362,35 +1362,21 @@ void SimulationRenderer::draw_ground_and_mountains(const std::vector<Body>& mass
             };
 
             // 1. Draw faint ejecta blankets / soil patches (to break up solid color)
-            for (int i = 0; i < 25; ++i) {
+            for (int i = 0; i < 15; ++i) {
                 double vN = 10.0 + 180.0 * rand_float();
                 double vE = -100.0 + 200.0 * rand_float();
                 float sx, sy;
                 double z_cam;
                 if (project_local(vE, vN, -1.5, sx, sy, z_cam)) {
-                    float size = (float)((10.0 + 35.0 * rand_float()) / z_cam * f);
+                    float size = (float)((8.0 + 20.0 * rand_float()) / z_cam * f);
                     if (size > 2.0f && sy >= start_y) {
                         double aspect = (double)(sy - y_horizon) / f;
                         if (aspect < 0.05) aspect = 0.05;
                         if (aspect > 1.0) aspect = 1.0;
                         float size_y = size * (float)aspect;
 
-                        // Mix of 70% bright ejecta blankets and 30% dark basalt patches
-                        if (rand_float() < 0.7f) {
-                            // Bright ejecta
-                            SDL_SetRenderDrawColor(renderer, 
-                                                   (Uint8)std::min(255, ground_color[0] + 30), 
-                                                   (Uint8)std::min(255, ground_color[1] + 30), 
-                                                   (Uint8)std::min(255, ground_color[2] + 30), 
-                                                   75);
-                        } else {
-                            // Dark basalt patches
-                            SDL_SetRenderDrawColor(renderer, 
-                                                   (Uint8)std::max(0, ground_color[0] - 18), 
-                                                   (Uint8)std::max(0, ground_color[1] - 18), 
-                                                   (Uint8)std::max(0, ground_color[2] - 18), 
-                                                   110);
-                        }
+                        // Draw a soft light gray patch
+                        SDL_SetRenderDrawColor(renderer, ground_color[0] + 10, ground_color[1] + 10, ground_color[2] + 10, 45);
                         draw_filled_ellipse(sx, sy, size, size_y);
                     }
                 }
