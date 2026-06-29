@@ -1294,57 +1294,37 @@ void SimulationRenderer::draw_ground_and_mountains(const std::vector<Body>& mass
     // 1. Draw opaque mountain silhouettes (drawn behind the foreground rocks/craters but on top of stars/planets)
     int mountain_base = std::max(0, y_horizon);
     if (mountain_base < window_height) {
-        // A. Distant background mountains
+        // A. Distant background mountains (smooth 1-pixel columns)
         unsigned char bg_r = (unsigned char)(ground_color[0] * 0.85);
         unsigned char bg_g = (unsigned char)(ground_color[1] * 0.85);
         unsigned char bg_b = (unsigned char)(ground_color[2] * 0.85);
         SDL_SetRenderDrawColor(renderer, bg_r, bg_g, bg_b, 255);
 
-        int num_points_bg = 45;
-        float step_x_bg = (float)window_width / (num_points_bg - 1);
-        for (int i = 0; i < num_points_bg - 1; ++i) {
-            float x1 = i * step_x_bg;
-            float x2 = (i + 1) * step_x_bg;
-            double az1 = camera.yaw + std::atan2(x1 - window_width / 2.0, f);
-            double az2 = camera.yaw + std::atan2(x2 - window_width / 2.0, f);
+        for (int x = 0; x < window_width; ++x) {
+            double az = camera.yaw + std::atan2(x - window_width / 2.0, f);
+            float h = 20.0f + 18.0f * std::sin(az * 5.0) + 8.0f * std::cos(az * 11.0);
+            if (poi.body_name == "Venus") h *= 0.2f;
+            if (poi.body_name == "Titan") h *= 0.4f;
 
-            float h1 = 20.0f + 18.0f * std::sin(az1 * 5.0) + 8.0f * std::cos(az1 * 11.0);
-            float h2 = 20.0f + 18.0f * std::sin(az2 * 5.0) + 8.0f * std::cos(az2 * 11.0);
-            if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
-            if (poi.body_name == "Titan") { h1 *= 0.4f; h2 *= 0.4f; }
-
-            float max_h = std::max(h1, h2);
-            if (max_h > 0.0f) {
-                // Fill all the way down to window_height to block stars/planets completely
-                SDL_FRect slice = { x1, (float)y_horizon - max_h, step_x_bg + 1.0f, (float)window_height };
-                SDL_RenderFillRect(renderer, &slice);
+            if (h > 0.0f) {
+                SDL_RenderLine(renderer, x, y_horizon - (int)h, x, window_height);
             }
         }
 
-        // B. Foreground mountain range
+        // B. Foreground mountain range (smooth 1-pixel columns)
         unsigned char sil_r = (unsigned char)(ground_color[0] * 0.7);
         unsigned char sil_g = (unsigned char)(ground_color[1] * 0.7);
         unsigned char sil_b = (unsigned char)(ground_color[2] * 0.7);
         SDL_SetRenderDrawColor(renderer, sil_r, sil_g, sil_b, 255);
 
-        int num_points = 64;
-        float step_x = (float)window_width / (num_points - 1);
-        for (int i = 0; i < num_points - 1; ++i) {
-            float x1 = i * step_x;
-            float x2 = (i + 1) * step_x;
-            double az1 = camera.yaw + std::atan2(x1 - window_width / 2.0, f);
-            double az2 = camera.yaw + std::atan2(x2 - window_width / 2.0, f);
+        for (int x = 0; x < window_width; ++x) {
+            double az = camera.yaw + std::atan2(x - window_width / 2.0, f);
+            float h = 30.0f + 15.0f * std::sin(az * 12.0) + 6.0f * std::cos(az * 35.0) + 3.0f * std::sin(az * 90.0);
+            if (poi.body_name == "Venus") h *= 0.2f;
+            if (poi.body_name == "Titan") h *= 0.4f;
 
-            float h1 = 30.0f + 15.0f * std::sin(az1 * 12.0) + 6.0f * std::cos(az1 * 35.0) + 3.0f * std::sin(az1 * 90.0);
-            float h2 = 30.0f + 15.0f * std::sin(az2 * 12.0) + 6.0f * std::cos(az2 * 35.0) + 3.0f * std::sin(az2 * 90.0);
-            if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
-            if (poi.body_name == "Titan") { h1 *= 0.4f; h2 *= 0.4f; }
-
-            float max_h = std::max(h1, h2);
-            if (max_h > 0.0f) {
-                // Fill all the way down to window_height to block stars/planets completely
-                SDL_FRect slice = { x1, (float)y_horizon - max_h, step_x + 1.0f, (float)window_height };
-                SDL_RenderFillRect(renderer, &slice);
+            if (h > 0.0f) {
+                SDL_RenderLine(renderer, x, y_horizon - (int)h, x, window_height);
             }
         }
     }
@@ -1380,6 +1360,40 @@ void SimulationRenderer::draw_ground_and_mountains(const std::vector<Body>& mass
                 seed = seed * 1664525 + 1013904223;
                 return (float)(seed & 0xFFFF) / 65535.0f;
             };
+
+            // 1. Draw faint ejecta blankets / soil patches (to break up solid color)
+            for (int i = 0; i < 15; ++i) {
+                double vN = 10.0 + 180.0 * rand_float();
+                double vE = -100.0 + 200.0 * rand_float();
+                float sx, sy;
+                double z_cam;
+                if (project_local(vE, vN, -1.5, sx, sy, z_cam)) {
+                    float size = (float)((8.0 + 20.0 * rand_float()) / z_cam * f);
+                    if (size > 2.0f && sy >= start_y) {
+                        double aspect = (double)(sy - y_horizon) / f;
+                        if (aspect < 0.05) aspect = 0.05;
+                        if (aspect > 1.0) aspect = 1.0;
+                        float size_y = size * (float)aspect;
+
+                        // Draw a soft light gray patch
+                        SDL_SetRenderDrawColor(renderer, ground_color[0] + 10, ground_color[1] + 10, ground_color[2] + 10, 45);
+                        draw_filled_ellipse(sx, sy, size, size_y);
+                    }
+                }
+            }
+
+            // 2. Draw grainy regolith sand/dust points
+            for (int i = 0; i < 5000; ++i) {
+                float gx = rand_float() * window_width;
+                float gy = start_y + rand_float() * (window_height - start_y);
+                int color_offset = (int)(-8 + 16 * rand_float());
+                SDL_SetRenderDrawColor(renderer, 
+                                       (Uint8)std::clamp(ground_color[0] + color_offset, 0, 255),
+                                       (Uint8)std::clamp(ground_color[1] + color_offset, 0, 255),
+                                       (Uint8)std::clamp(ground_color[2] + color_offset, 0, 255), 
+                                       255);
+                SDL_RenderPoint(renderer, gx, gy);
+            }
 
             // A. Draw craters (drawn first, furthest to closest)
             struct ProceduralItem {
