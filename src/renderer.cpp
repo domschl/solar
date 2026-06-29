@@ -1721,6 +1721,13 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
         }
 
         double physical_radius = b.radius * scale;
+        if (current_poi_index != -1) {
+            double zoom = 6.0e12 / camera.distance;
+            double f = std::min(window_width, window_height) * zoom;
+            if (item.sz > 0.0) {
+                physical_radius = (b.radius / item.sz) * f;
+            }
+        }
         double log_radius = 2.0;
         if (logarithmic_size) {
             double log_val = std::log10(b.radius);
