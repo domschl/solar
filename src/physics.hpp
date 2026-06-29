@@ -15,6 +15,12 @@ struct Body {
     double acc[3];          // Current acceleration vector [ax, ay, az] (meters/second^2)
     bool is_comet = false;  // Flag to identify comets (massless but drawn with trails)
     
+    // Rotational parameters (IAU J2000 model)
+    double alpha0 = 0.0;           // Right Ascension of north pole (radians)
+    double delta0 = 1.57079632679; // Declination of north pole (radians, default J2000 North)
+    double W0 = 0.0;               // Prime meridian angle at J2000 (radians)
+    double rotation_period = 0.0;  // Sidereal rotation period (seconds, 0 for locked/non-rotating)
+
     // Trail history for rendering orbital paths
     struct TrailPoint {
         double pos[3];
@@ -42,7 +48,8 @@ bool load_extended_state(const std::string& filepath,
                          std::vector<Body>& massive_bodies, 
                          std::vector<Body>& minor_bodies, 
                          std::vector<Star>& stars, 
-                         std::string& epoch_date);
+                         std::string& epoch_date,
+                         double& epoch_jd);
 
 void update_trails(std::vector<Body>& bodies, size_t max_points = 1000);
 void reset_trails(std::vector<Body>& bodies);

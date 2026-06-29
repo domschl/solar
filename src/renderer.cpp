@@ -1,3 +1,5 @@
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
 #include "renderer.hpp"
 #include <iostream>
 #include <cmath>
@@ -115,9 +117,28 @@ SimulationRenderer::SimulationRenderer(int width, int height)
     : window_width(width), window_height(height) {
     camera.yaw = 0.0;
     camera.pitch = M_PI_2; // top-down
+
+    // Initialize Surface Points of Interest (POIs)
+    pois = {
+        {"Munich, Germany", "Earth", 48.1351 * M_PI / 180.0, 11.5820 * M_PI / 180.0, 519.0, "Sky above Munich"},
+        {"Apollo 17 Landing Spot", "Moon", 20.1908 * M_PI / 180.0, 30.7717 * M_PI / 180.0, 0.0, "Taurus-Littrow Valley"},
+        {"Mare Orientale Limb", "Moon", -19.4 * M_PI / 180.0, -92.8 * M_PI / 180.0, 0.0, "Witness Earthrise due to libration"},
+        {"Gale Crater (Mars)", "Mars", -4.5895 * M_PI / 180.0, 137.4417 * M_PI / 180.0, 0.0, "Curiosity Rover landing site"},
+        {"Venera 13 Spot (Venus)", "Venus", -7.5 * M_PI / 180.0, 303.0 * M_PI / 180.0, 0.0, "Venusian Orange Horizon"},
+        {"Huygens Landing (Titan)", "Titan", -10.2 * M_PI / 180.0, -192.4 * M_PI / 180.0, 0.0, "Saturn observer spot"}
+    };
+    current_poi_index = -1;
 }
 
 SimulationRenderer::~SimulationRenderer() {
+    // Free planet textures
+    for (auto& pair : body_textures) {
+        if (pair.second.data) {
+            stbi_image_free(pair.second.data);
+        }
+    }
+    body_textures.clear();
+
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
     SDL_Quit();
@@ -129,7 +150,7 @@ bool SimulationRenderer::init() {
         return false;
     }
 
-    window = SDL_CreateWindow("Newtonian Solar System Simulation (N-Body Phase 2)", 
+    window = SDL_CreateWindow("Newtonian Solar System Simulation (N-Body Phase 3)", 
                               window_width, window_height, 
                               SDL_WINDOW_RESIZABLE);
     if (!window) {
@@ -144,6 +165,28 @@ bool SimulationRenderer::init() {
     }
 
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+    // Load textures
+    std::vector<std::string> tex_names = {
+        "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto"
+    };
+    for (const auto& name : tex_names) {
+        std::string path = "textures/" + name + ".jpg";
+        int w, h, channels;
+        unsigned char* data = stbi_load(path.c_str(), &w, &h, &channels, 4); // force RGBA
+        if (data) {
+            Texture tex;
+            tex.data = data;
+            tex.width = w;
+            tex.height = h;
+            tex.channels = 4;
+            body_textures[name] = tex;
+            std::cout << "Loaded texture: " << path << " (" << w << "x" << h << ")" << std::endl;
+        } else {
+            std::cerr << "Warning: Failed to load texture: " << path << std::endl;
+        }
+    }
+
     return true;
 }
 
@@ -252,6 +295,27 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
                 reset_trails(minor_bodies);
                 break;
             }
+            case SDLK_P: {
+                current_poi_index++;
+                if (current_poi_index >= (int)pois.size()) {
+                    current_poi_index = -1; // back to space overview
+                }
+                
+                if (current_poi_index != -1) {
+                    camera.yaw = 0.0;
+                    camera.pitch = 0.1;
+                    camera.distance = 6.0e12; // default zoom scale
+                    camera.focused_index = -1;
+                    camera.offset[0] = 0.0;
+                    camera.offset[1] = 0.0;
+                    camera.offset[2] = 0.0;
+                } else {
+                    reset_camera(massive_bodies, minor_bodies);
+                }
+                reset_trails(massive_bodies);
+                reset_trails(minor_bodies);
+                break;
+            }
             case SDLK_R:
                 reset_camera(massive_bodies, minor_bodies);
                 break;
@@ -348,7 +412,244 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
     }
 }
 
+static void j2000_to_body_fixed(double vx, double vy, double vz,
+                                double alpha0, double delta0, double W,
+                                double& bx, double& by, double& bz) {
+    // 1. Rotate around Z by (alpha0 + 90 deg)
+    double angle1 = alpha0 + M_PI_2;
+    double cos1 = std::cos(angle1);
+    double sin1 = std::sin(angle1);
+    double rx1 = vx * cos1 + vy * sin1;
+    double ry1 = -vx * sin1 + vy * cos1;
+    double rz1 = vz;
+
+    // 2. Rotate around X by (90 deg - delta0)
+    double angle2 = M_PI_2 - delta0;
+    double cos2 = std::cos(angle2);
+    double sin2 = std::sin(angle2);
+    double rx2 = rx1;
+    double ry2 = ry1 * cos2 + rz1 * sin2;
+    double rz2 = -ry1 * sin2 + rz1 * cos2;
+
+    // 3. Rotate around Z by W
+    double cos3 = std::cos(W);
+    double sin3 = std::sin(W);
+    bx = rx2 * cos3 + ry2 * sin3;
+    by = -rx2 * sin3 + ry2 * cos3;
+    bz = rz2;
+}
+
+static void body_fixed_to_j2000(double bx, double by, double bz,
+                                double alpha0, double delta0, double W,
+                                double& vx, double& vy, double& vz) {
+    // 1. Rotate around Z by -W
+    double cos3 = std::cos(W);
+    double sin3 = -std::sin(W); // inverse
+    double rx2 = bx * cos3 - by * sin3;
+    double ry2 = bx * sin3 + by * cos3;
+    double rz2 = bz;
+
+    // 2. Rotate around X by -(90 deg - delta0)
+    double angle2 = M_PI_2 - delta0;
+    double cos2 = std::cos(angle2);
+    double sin2 = -std::sin(angle2); // inverse
+    double rx1 = rx2;
+    double ry1 = ry2 * cos2 - rz2 * sin2;
+    double rz1 = ry2 * sin2 + rz2 * cos2;
+
+    // 3. Rotate around Z by -(alpha0 + 90 deg)
+    double angle1 = alpha0 + M_PI_2;
+    double cos1 = std::cos(angle1);
+    double sin1 = -std::sin(angle1); // inverse
+    vx = rx1 * cos1 - ry1 * sin1;
+    vy = rx1 * sin1 + ry1 * cos1;
+    vz = rz1;
+}
+
+void SimulationRenderer::project_surface(double x, double y, double z, float& sx, float& sy, float& sz, const std::vector<Body>& massive_bodies) const {
+    if (current_poi_index < 0 || current_poi_index >= (int)pois.size()) {
+        sx = 0; sy = 0; sz = -1;
+        return;
+    }
+    const auto& poi = pois[current_poi_index];
+
+    // Find home body
+    const Body* home = nullptr;
+    for (const auto& b : massive_bodies) {
+        if (b.name == poi.body_name) {
+            home = &b;
+            break;
+        }
+    }
+    if (!home) {
+        sx = 0; sy = 0; sz = -1;
+        return;
+    }
+
+    // Compute Prime Meridian Angle W
+    double W = home->W0;
+    if (home->rotation_period != 0.0) {
+        W += (2.0 * M_PI / home->rotation_period) * current_t_j2000;
+    }
+    W = std::fmod(W, 2.0 * M_PI);
+    if (W < 0.0) W += 2.0 * M_PI;
+
+    // Observer position in body-fixed frame
+    double cos_lat = std::cos(poi.latitude);
+    double sin_lat = std::sin(poi.latitude);
+    double cos_lon = std::cos(poi.longitude);
+    double sin_lon = std::sin(poi.longitude);
+
+    double bx_obs = home->radius * cos_lat * cos_lon;
+    double by_obs = home->radius * cos_lat * sin_lon;
+    double bz_obs = home->radius * sin_lat;
+
+    // Convert observer offset to J2000
+    double jx_obs, jy_obs, jz_obs;
+    body_fixed_to_j2000(bx_obs, by_obs, bz_obs, home->alpha0, home->delta0, W, jx_obs, jy_obs, jz_obs);
+
+    double x_obs = home->pos[0] + jx_obs;
+    double y_obs = home->pos[1] + jy_obs;
+    double z_obs = home->pos[2] + jz_obs;
+
+    // Relative line of sight
+    double dx = x - x_obs;
+    double dy = y - y_obs;
+    double dz = z - z_obs;
+    double dist = std::sqrt(dx*dx + dy*dy + dz*dz);
+
+    // Local Zenith unit vector in J2000
+    double jx_Z, jy_Z, jz_Z;
+    body_fixed_to_j2000(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat, home->alpha0, home->delta0, W, jx_Z, jy_Z, jz_Z);
+
+    // Check if below horizon relative to center of body
+    // Angle between line of sight vector (dx, dy, dz) and zenith normal (jx_Z, jy_Z, jz_Z)
+    double dot_z = dx * jx_Z + dy * jy_Z + dz * jz_Z;
+    
+    // Convert basis vectors to J2000
+    double jx_E, jy_E, jz_E;
+    double jx_N, jy_N, jz_N;
+    body_fixed_to_j2000(-sin_lon, cos_lon, 0.0, home->alpha0, home->delta0, W, jx_E, jy_E, jz_E);
+    body_fixed_to_j2000(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat, home->alpha0, home->delta0, W, jx_N, jy_N, jz_N);
+
+    // Project line of sight onto local ENZ basis
+    double vE = dx * jx_E + dy * jy_E + dz * jz_E;
+    double vN = dx * jx_N + dy * jy_N + dz * jz_N;
+    double vZ = dot_z; // Zenith component
+
+    // Check if below horizon (Alt < 0)
+    double altitude = std::asin(vZ / dist);
+    if (altitude < 0.0) {
+        sx = -10000; sy = -10000; sz = -1;
+        return;
+    }
+
+    // Camera axes relative to local ENZ:
+    // Yaw is Azimuth (East from North), Pitch is Altitude (Up from Horizon)
+    double cos_y = std::cos(camera.yaw);
+    double sin_y = std::sin(camera.yaw);
+    double cos_p = std::cos(camera.pitch);
+    double sin_p = std::sin(camera.pitch);
+
+    double x_cam = vE * cos_y - vN * sin_y;
+    double y_cam = vE * sin_p * sin_y + vN * sin_p * cos_y - vZ * cos_p;
+    double z_cam = vE * cos_p * sin_y + vN * cos_p * cos_y + vZ * sin_p;
+
+    if (z_cam <= 1.0) { // Behind screen
+        sx = -10000; sy = -10000; sz = -1;
+        return;
+    }
+
+    double zoom = 6.0e12 / camera.distance;
+    double f = std::min(window_width, window_height) * zoom;
+    
+    sx = (float)(window_width / 2.0 + (x_cam / z_cam) * f);
+    sy = (float)(window_height / 2.0 - (y_cam / z_cam) * f);
+    sz = (float)dist;
+}
+
+void SimulationRenderer::project_star_surface(double ra, double dec, float& sx, float& sy, const std::vector<Body>& massive_bodies) const {
+    if (current_poi_index < 0 || current_poi_index >= (int)pois.size()) {
+        sx = 0; sy = 0;
+        return;
+    }
+    const auto& poi = pois[current_poi_index];
+
+    const Body* home = nullptr;
+    for (const auto& b : massive_bodies) {
+        if (b.name == poi.body_name) {
+            home = &b;
+            break;
+        }
+    }
+    if (!home) {
+        sx = 0; sy = 0;
+        return;
+    }
+
+    double W = home->W0;
+    if (home->rotation_period != 0.0) {
+        W += (2.0 * M_PI / home->rotation_period) * current_t_j2000;
+    }
+    W = std::fmod(W, 2.0 * M_PI);
+    if (W < 0.0) W += 2.0 * M_PI;
+
+    double cos_lat = std::cos(poi.latitude);
+    double sin_lat = std::sin(poi.latitude);
+    double cos_lon = std::cos(poi.longitude);
+    double sin_lon = std::sin(poi.longitude);
+
+    // Star direction unit vector in J2000
+    double dx = std::cos(dec) * std::cos(ra);
+    double dy = std::cos(dec) * std::sin(ra);
+    double dz = std::sin(dec);
+
+    // Local Zenith unit vector in J2000
+    double jx_Z, jy_Z, jz_Z;
+    body_fixed_to_j2000(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat, home->alpha0, home->delta0, W, jx_Z, jy_Z, jz_Z);
+
+    double dot_z = dx * jx_Z + dy * jy_Z + dz * jz_Z;
+    if (dot_z < 0.0) { // Below horizon
+        sx = -10000; sy = -10000;
+        return;
+    }
+
+    double jx_E, jy_E, jz_E;
+    double jx_N, jy_N, jz_N;
+    body_fixed_to_j2000(-sin_lon, cos_lon, 0.0, home->alpha0, home->delta0, W, jx_E, jy_E, jz_E);
+    body_fixed_to_j2000(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat, home->alpha0, home->delta0, W, jx_N, jy_N, jz_N);
+
+    double vE = dx * jx_E + dy * jy_E + dz * jz_E;
+    double vN = dx * jx_N + dy * jy_N + dz * jz_N;
+    double vZ = dot_z;
+
+    double cos_y = std::cos(camera.yaw);
+    double sin_y = std::sin(camera.yaw);
+    double cos_p = std::cos(camera.pitch);
+    double sin_p = std::sin(camera.pitch);
+
+    double x_cam = vE * cos_y - vN * sin_y;
+    double y_cam = vE * sin_p * sin_y + vN * sin_p * cos_y - vZ * cos_p;
+    double z_cam = vE * cos_p * sin_y + vN * cos_p * cos_y + vZ * sin_p;
+
+    if (z_cam <= 0.01) {
+        sx = -10000; sy = -10000;
+        return;
+    }
+
+    double zoom = 6.0e12 / camera.distance;
+    double f = std::min(window_width, window_height) * zoom;
+    
+    sx = (float)(window_width / 2.0 + (x_cam / z_cam) * f);
+    sy = (float)(window_height / 2.0 - (y_cam / z_cam) * f);
+}
+
 void SimulationRenderer::project(double x, double y, double z, float& sx, float& sy, float& sz, const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies) const {
+    if (current_poi_index != -1) {
+        project_surface(x, y, z, sx, sy, sz, massive_bodies);
+        return;
+    }
+
     double tx = 0.0, ty = 0.0, tz = 0.0;
     if (camera.focused_index >= 0) {
         if (camera.focused_index < (int)massive_bodies.size()) {
@@ -395,7 +696,12 @@ void SimulationRenderer::project(double x, double y, double z, float& sx, float&
     sz = (float)(cz * scale);
 }
 
-void SimulationRenderer::project_star(double ra, double dec, float& sx, float& sy) const {
+void SimulationRenderer::project_star(double ra, double dec, float& sx, float& sy, const std::vector<Body>& massive_bodies) const {
+    if (current_poi_index != -1) {
+        project_star_surface(ra, dec, sx, sy, massive_bodies);
+        return;
+    }
+
     // 3D unit vector for star position
     double dx = std::cos(dec) * std::cos(ra);
     double dy = std::cos(dec) * std::sin(ra);
@@ -427,6 +733,329 @@ void SimulationRenderer::draw_filled_circle(float cx, float cy, float radius) {
     for (int dy = -r; dy <= r; ++dy) {
         int dx = (int)std::sqrt(r * r - dy * dy);
         SDL_RenderLine(renderer, cx - dx, cy + dy, cx + dx, cy + dy);
+    }
+}
+
+void SimulationRenderer::draw_textured_sphere(float cx, float cy, float radius, const Body& body, const std::vector<Body>& massive_bodies) {
+    std::string name = body.name;
+    for (auto& c : name) c = std::tolower(static_cast<unsigned char>(c));
+
+    // Lookup texture
+    auto it = body_textures.find(name);
+    if (it == body_textures.end() || !it->second.data) {
+        // Fallback to solid color
+        SDL_SetRenderDrawColor(renderer, body.color[0], body.color[1], body.color[2], 255);
+        draw_filled_circle(cx, cy, radius);
+        return;
+    }
+
+    const Texture& tex = it->second;
+    int r = (int)std::round(radius);
+    if (r < 2) {
+        SDL_SetRenderDrawColor(renderer, body.color[0], body.color[1], body.color[2], 255);
+        draw_filled_circle(cx, cy, radius);
+        return;
+    }
+
+    // Optimization step size for large circles to keep CPU load low
+    int step = 1;
+    if (r > 150) {
+        step = r / 150;
+        if (step < 1) step = 1;
+    }
+
+    // Find Sun position relative to body
+    double sun_pos[3] = {0.0, 0.0, 0.0};
+    for (const auto& b : massive_bodies) {
+        if (b.id == "10" || b.name == "Sun") {
+            sun_pos[0] = b.pos[0];
+            sun_pos[1] = b.pos[1];
+            sun_pos[2] = b.pos[2];
+            break;
+        }
+    }
+
+    // Unit vector to the Sun
+    double Lx = sun_pos[0] - body.pos[0];
+    double Ly = sun_pos[1] - body.pos[1];
+    double Lz = sun_pos[2] - body.pos[2];
+    double L_len = std::sqrt(Lx*Lx + Ly*Ly + Lz*Lz);
+    if (L_len > 0.0) {
+        Lx /= L_len; Ly /= L_len; Lz /= L_len;
+    } else {
+        Lx = 0.0; Ly = 0.0; Lz = 1.0;
+    }
+
+    // Compute Prime Meridian angle W
+    double W = body.W0;
+    if (body.rotation_period != 0.0) {
+        W += (2.0 * M_PI / body.rotation_period) * current_t_j2000;
+    }
+    W = std::fmod(W, 2.0 * M_PI);
+    if (W < 0.0) W += 2.0 * M_PI;
+
+    double cos_y = std::cos(camera.yaw);
+    double sin_y = std::sin(camera.yaw);
+    double cos_p = std::cos(camera.pitch);
+    double sin_p = std::sin(camera.pitch);
+
+    // Loop through bounding box pixels
+    for (int dy = -r; dy <= r; dy += step) {
+        int x_bound = (int)std::sqrt(r * r - dy * dy);
+        for (int dx = -x_bound; dx <= x_bound; dx += step) {
+            double bar_x = (double)dx / r;
+            double bar_y = -(double)dy / r;
+            double bar_z = std::sqrt(1.0 - bar_x*bar_x - bar_y*bar_y);
+
+            // Rotate camera space to J2000
+            double rx = bar_x;
+            double ry = bar_y * sin_p - bar_z * cos_p;
+            double rz = bar_y * cos_p + bar_z * sin_p;
+
+            double nx = rx * cos_y - ry * sin_y;
+            double ny = rx * sin_y + ry * cos_y;
+            double nz = rz;
+
+            // Convert J2000 unit vector to body-fixed
+            double bx, by, bz;
+            j2000_to_body_fixed(nx, ny, nz, body.alpha0, body.delta0, W, bx, by, bz);
+
+            // Compute spherical coordinates
+            double u = (std::atan2(by, bx) + M_PI) / (2.0 * M_PI);
+            double v = std::acos(bz) / M_PI;
+
+            // Clamp texture bounds
+            int tx = (int)(u * (tex.width - 1));
+            int ty = (int)(v * (tex.height - 1));
+            if (tx < 0) tx = 0; if (tx >= tex.width) tx = tex.width - 1;
+            if (ty < 0) ty = 0; if (ty >= tex.height) ty = tex.height - 1;
+
+            // Sample RGBA
+            int idx = (ty * tex.width + tx) * 4;
+            unsigned char R = tex.data[idx];
+            unsigned char G = tex.data[idx+1];
+            unsigned char B = tex.data[idx+2];
+            unsigned char A = tex.data[idx+3];
+
+            // Lambertian light shading
+            double dot_l = nx * Lx + ny * Ly + nz * Lz;
+            double intensity = 0.03; // Ambient light
+            if (dot_l > 0.0) {
+                intensity += 0.97 * dot_l;
+            }
+            
+            SDL_SetRenderDrawColor(renderer, 
+                                   (unsigned char)(R * intensity), 
+                                   (unsigned char)(G * intensity), 
+                                   (unsigned char)(B * intensity), 
+                                   A);
+            if (step == 1) {
+                SDL_RenderPoint(renderer, cx + dx, cy + dy);
+            } else {
+                SDL_FRect rect = { cx + dx, cy + dy, (float)step, (float)step };
+                SDL_RenderFillRect(renderer, &rect);
+            }
+        }
+    }
+}
+
+void SimulationRenderer::draw_sky_and_horizon(const std::vector<Body>& massive_bodies) {
+    if (current_poi_index < 0 || current_poi_index >= (int)pois.size()) return;
+    const auto& poi = pois[current_poi_index];
+
+    // Find home body
+    const Body* home = nullptr;
+    for (const auto& b : massive_bodies) {
+        if (b.name == poi.body_name) {
+            home = &b;
+            break;
+        }
+    }
+    if (!home) return;
+
+    // Find the Sun to compute daytime / twilight state
+    const Body* sun = nullptr;
+    for (const auto& b : massive_bodies) {
+        if (b.id == "10" || b.name == "Sun") {
+            sun = &b;
+            break;
+        }
+    }
+
+    double W = home->W0;
+    if (home->rotation_period != 0.0) {
+        W += (2.0 * M_PI / home->rotation_period) * current_t_j2000;
+    }
+    W = std::fmod(W, 2.0 * M_PI);
+    if (W < 0.0) W += 2.0 * M_PI;
+
+    // Local Zenith unit vector in J2000
+    double cos_lat = std::cos(poi.latitude);
+    double sin_lat = std::sin(poi.latitude);
+    double cos_lon = std::cos(poi.longitude);
+    double sin_lon = std::sin(poi.longitude);
+    double jx_Z, jy_Z, jz_Z;
+    body_fixed_to_j2000(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat, home->alpha0, home->delta0, W, jx_Z, jy_Z, jz_Z);
+
+    // Compute Sun Altitude
+    double sun_alt = -0.5; // default below horizon
+    double sun_vE = 0.0, sun_vN = 0.0, sun_vZ = 0.0;
+    if (sun) {
+        double dx = sun->pos[0] - home->pos[0];
+        double dy = sun->pos[1] - home->pos[1];
+        double dz = sun->pos[2] - home->pos[2];
+        double dist = std::sqrt(dx*dx + dy*dy + dz*dz);
+        double dot_z = dx * jx_Z + dy * jy_Z + dz * jz_Z;
+        sun_alt = std::asin(dot_z / dist);
+
+        // Sun relative direction vectors for atmospheric lighting orientation
+        double jx_E, jy_E, jz_E;
+        double jx_N, jy_N, jz_N;
+        body_fixed_to_j2000(-sin_lon, cos_lon, 0.0, home->alpha0, home->delta0, W, jx_E, jy_E, jz_E);
+        body_fixed_to_j2000(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat, home->alpha0, home->delta0, W, jx_N, jy_N, jz_N);
+        sun_vE = dx * jx_E + dy * jy_E + dz * jz_E;
+        sun_vN = dx * jx_N + dy * jy_N + dz * jz_N;
+        sun_vZ = dot_z;
+    }
+
+    // Determine Day Sky Color and Ground Color based on Home Body
+    unsigned char day_sky_top[3] = {0, 0, 0};
+    unsigned char day_sky_bot[3] = {0, 0, 0};
+    unsigned char ground_color[3] = {10, 10, 12};
+
+    bool has_atmosphere = false;
+    if (poi.body_name == "Earth") {
+        day_sky_top[0] = 30;  day_sky_top[1] = 80;  day_sky_top[2] = 200; // Deep blue
+        day_sky_bot[0] = 130; day_sky_bot[1] = 180; day_sky_bot[2] = 255; // Light blue
+        ground_color[0] = 35; ground_color[1] = 55; ground_color[2] = 40;  // Greenish-gray forest floor
+        has_atmosphere = true;
+    } else if (poi.body_name == "Mars") {
+        day_sky_top[0] = 140; day_sky_top[1] = 90;  day_sky_top[2] = 60;  // Butterscotch top
+        day_sky_bot[0] = 220; day_sky_bot[1] = 160; day_sky_bot[2] = 120; // Rusty pink horizon
+        ground_color[0] = 95; ground_color[1] = 55; ground_color[2] = 35;  // Rusty Martian soil
+        has_atmosphere = true;
+    } else if (poi.body_name == "Venus") {
+        day_sky_top[0] = 160; day_sky_top[1] = 110; day_sky_top[2] = 30;  // Deep orange-brown
+        day_sky_bot[0] = 240; day_sky_bot[1] = 200; day_sky_bot[2] = 100; // Thick yellow
+        ground_color[0] = 85; ground_color[1] = 60; ground_color[2] = 35;  // Corrosive brown Venusian basalt
+        has_atmosphere = true;
+    } else if (poi.body_name == "Titan") {
+        day_sky_top[0] = 120; day_sky_top[1] = 70;  day_sky_top[2] = 30;  // Orange haze
+        day_sky_bot[0] = 200; day_sky_bot[1] = 130; day_sky_bot[2] = 60;  // Golden-yellow sky
+        ground_color[0] = 70; ground_color[1] = 45; ground_color[2] = 25;  // Tholin organic dark muck
+        has_atmosphere = true;
+    } else if (poi.body_name == "Moon") {
+        // Moon has no atmosphere
+        ground_color[0] = 50; ground_color[1] = 50; ground_color[2] = 52;  // Lunar anorthosite gray
+    }
+
+    // Interpolate Sky Intensity based on Sun Altitude (Sunset/Sunrise transitions)
+    double intensity = 0.0;
+    if (has_atmosphere) {
+        if (sun_alt > 0.0) {
+            intensity = 1.0;
+        } else if (sun_alt > -12.0 * M_PI / 180.0) {
+            // Twilight: transition from 0 to -12 degrees
+            intensity = 1.0 + (sun_alt / (12.0 * M_PI / 180.0));
+        }
+    }
+
+    unsigned char sky_top[3] = {
+        (unsigned char)(day_sky_top[0] * intensity),
+        (unsigned char)(day_sky_top[1] * intensity),
+        (unsigned char)(day_sky_top[2] * intensity)
+    };
+    unsigned char sky_bot[3] = {
+        (unsigned char)(day_sky_bot[0] * intensity),
+        (unsigned char)(day_sky_bot[1] * intensity),
+        (unsigned char)(day_sky_bot[2] * intensity)
+    };
+
+    // Calculate horizon vertical screen line
+    double zoom = 6.0e12 / camera.distance;
+    double f = std::min(window_width, window_height) * zoom;
+    double y_horizon_d = window_height / 2.0 + std::tan(camera.pitch) * f;
+    int y_horizon = (int)std::round(y_horizon_d);
+
+    // 1. Draw Sky (Gradient from top to horizon)
+    if (y_horizon > 0) {
+        int fill_limit = std::min(y_horizon, window_height);
+        for (int y = 0; y < fill_limit; ++y) {
+            double t = (double)y / y_horizon;
+            unsigned char r = (unsigned char)(sky_top[0] * (1.0 - t) + sky_bot[0] * t);
+            unsigned char g = (unsigned char)(sky_top[1] * (1.0 - t) + sky_bot[1] * t);
+            unsigned char b = (unsigned char)(sky_top[2] * (1.0 - t) + sky_bot[2] * t);
+            SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+            SDL_RenderLine(renderer, 0, y, window_width, y);
+        }
+    }
+
+    // 2. Draw Ground (Solid color rectangle)
+    if (y_horizon < window_height) {
+        int start_y = std::max(0, y_horizon);
+        SDL_SetRenderDrawColor(renderer, ground_color[0], ground_color[1], ground_color[2], 255);
+        SDL_FRect ground_rect = { 0.0f, (float)start_y, (float)window_width, (float)(window_height - start_y) };
+        SDL_RenderFillRect(renderer, &ground_rect);
+    }
+
+    // 3. Draw Sunset Glow centered on the Sun
+    if (has_atmosphere && intensity > 0.0) {
+        float sx_sun, sy_sun;
+        project_star_surface(std::atan2(sun_vE, sun_vN), sun_alt, sx_sun, sy_sun, massive_bodies);
+        
+        // Only draw if Sun is relatively close to or above horizon / screen bounds
+        if (sx_sun > -200 && sx_sun < window_width + 200 && sy_sun > -200 && sy_sun < window_height + 200) {
+            // Draw radial glow circles using additive alpha-blending
+            for (int r = 150; r >= 10; r -= 10) {
+                unsigned char alpha = (unsigned char)(30 * (1.0 - (double)r / 150) * intensity);
+                SDL_SetRenderDrawColor(renderer, 255, 180, 80, alpha);
+                
+                // Draw circle outlines as simple glowing steps
+                for (int cy = -r; cy <= r; cy += 2) {
+                    int cx = (int)std::sqrt(r * r - cy * cy);
+                    float sy_coord = sy_sun + cy;
+                    // Clip glow below horizon line to avoid drawing it over the ground
+                    if (sy_coord < y_horizon) {
+                        SDL_RenderLine(renderer, sx_sun - cx, sy_coord, sx_sun + cx, sy_coord);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Draw Mountains/Hills Silhouette along the horizon
+    int mountain_base = std::max(0, y_horizon);
+    if (mountain_base < window_height) {
+        // Slightly darker than the ground for contrast
+        unsigned char sil_r = (unsigned char)(ground_color[0] * 0.7);
+        unsigned char sil_g = (unsigned char)(ground_color[1] * 0.7);
+        unsigned char sil_b = (unsigned char)(ground_color[2] * 0.7);
+        SDL_SetRenderDrawColor(renderer, sil_r, sil_g, sil_b, 255);
+
+        int num_points = 64;
+        float step_x = (float)window_width / (num_points - 1);
+        for (int i = 0; i < num_points - 1; ++i) {
+            float x1 = i * step_x;
+            float x2 = (i + 1) * step_x;
+
+            // Generate deterministic height using combinations of sines
+            float h1 = 20.0f * std::sin(x1 * 0.03f) + 8.0f * std::cos(x1 * 0.08f) + 4.0f * std::sin(x1 * 0.2f);
+            float h2 = 20.0f * std::sin(x2 * 0.03f) + 8.0f * std::cos(x2 * 0.08f) + 4.0f * std::sin(x2 * 0.2f);
+
+            // Scale flattening based on body flatness
+            if (poi.body_name == "Venus") { h1 *= 0.2f; h2 *= 0.2f; }
+            if (poi.body_name == "Titan") { h1 *= 0.4f; h2 *= 0.4f; }
+
+            float y1 = y_horizon - h1;
+            float y2 = y_horizon - h2;
+
+            // Fill small rectangle slices under the jagged horizon
+            float max_h = std::max(h1, h2);
+            if (max_h > 0.0f) {
+                SDL_FRect slice = { x1, (float)y_horizon - max_h, step_x + 1.0f, max_h + 10.0f };
+                SDL_RenderFillRect(renderer, &slice);
+            }
+        }
     }
 }
 
@@ -471,10 +1100,10 @@ void SimulationRenderer::draw_string(const std::string& str, float x, float y, f
     }
 }
 
-void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset) {
+void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd) {
     // 1. Draw dashboard container (Glassmorphic dark panel at top-left)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect panel_rect = { 15.0f, 15.0f, 360.0f, 270.0f };
+    SDL_FRect panel_rect = { 15.0f, 15.0f, 380.0f, 310.0f };
     SDL_RenderFillRect(renderer, &panel_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &panel_rect);
@@ -485,6 +1114,7 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     SDL_SetRenderDrawColor(renderer, 220, 220, 255, 255);
     std::stringstream ss;
     ss << "Epoch Date: " << epoch_date << "\n";
+    ss << "Current JD: " << std::fixed << std::setprecision(4) << current_jd << "\n";
     
     double elapsed_days = current_time_offset / 86400.0;
     if (elapsed_days > 365.25) {
@@ -505,8 +1135,22 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     
     ss << "Status:     " << (is_paused ? "[PAUSED]" : "[RUNNING]") << "\n";
     
-    // Focused Object Info
-    ss << "Focus:      " << get_focused_name(massive_bodies, minor_bodies) << "\n";
+    // Viewpoint Info (Surface POI vs Space Orbit Camera)
+    if (current_poi_index != -1) {
+        const auto& poi = pois[current_poi_index];
+        ss << "Camera Mode: Surface Viewport\n";
+        ss << "Location:    " << poi.name << " (" << poi.body_name << ")\n";
+        
+        // Display Yaw/Pitch transformed to Azimuth/Altitude degrees
+        double az_deg = std::fmod(camera.yaw * 180.0 / M_PI, 360.0);
+        if (az_deg < 0.0) az_deg += 360.0;
+        double alt_deg = camera.pitch * 180.0 / M_PI;
+        
+        ss << "Look Dir:   Az " << std::fixed << std::setprecision(1) << az_deg << " deg | Alt " << alt_deg << " deg\n";
+    } else {
+        ss << "Camera Mode: Space Overview\n";
+        ss << "Focus:       " << get_focused_name(massive_bodies, minor_bodies) << "\n";
+    }
     
     // Objects counter
     int massive_count = (int)massive_bodies.size();
@@ -514,14 +1158,16 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     ss << "Objects:    " << massive_count << " massive | " << minor_count << " minor\n";
     
     // Toggles state info
-    ss << "View:       Stars:" << (show_stars ? "ON" : "OFF") 
+    ss << "Toggles:    Stars:" << (show_stars ? "ON" : "OFF") 
        << " | Ast:" << (show_asteroids ? "ON" : "OFF") 
        << " | Trl:" << (show_trails ? "ON" : "OFF") << "\n";
     
     // Earth analytical drift calibration
-    double current_jd = 2461219.5 + current_time_offset / 86400.0;
     double drift = get_earth_drift(massive_bodies, current_jd);
-    ss << "Earth drift: " << std::fixed << std::setprecision(3) << (drift / 1000.0) << " km";
+    ss << "Earth drift: " << std::fixed << std::setprecision(3) << (drift / 1000.0) << " km\n";
+    
+    // Keyboard instructions shortcut guide
+    ss << "Hotkeys:    [P] Viewpoint | [Tab] Focus | [Space] Pause";
     
     draw_string(ss.str(), 25.0f, 55.0f, 1.0f);
 
@@ -691,10 +1337,20 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     }
 }
 
-void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::vector<Star>& stars, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset) {
-    // 1. Clear Screen to Deep Space Navy Black
-    SDL_SetRenderDrawColor(renderer, 4, 4, 10, 255);
-    SDL_RenderClear(renderer);
+void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::vector<Star>& stars, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd) {
+    // Update time references
+    starting_epoch_jd = epoch_jd;
+    current_jd = epoch_jd + current_time_offset / 86400.0;
+    current_t_j2000 = (current_jd - 2451545.0) * 86400.0;
+
+    // 1. Draw Sky Dome and Horizon in POI camera mode
+    if (current_poi_index != -1) {
+        draw_sky_and_horizon(massive_bodies);
+    } else {
+        // Clear Screen to Deep Space Navy Black
+        SDL_SetRenderDrawColor(renderer, 4, 4, 10, 255);
+        SDL_RenderClear(renderer);
+    }
 
     double scale = (std::min(window_width, window_height) * 0.45) / camera.distance;
 
@@ -702,7 +1358,7 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
     if (show_stars) {
         for (const auto& star : stars) {
             float sx, sy;
-            project_star(star.ra, star.dec, sx, sy);
+            project_star(star.ra, star.dec, sx, sy, massive_bodies);
             
             if (sx < 0 || sx > window_width || sy < 0 || sy > window_height) {
                 continue;
@@ -850,17 +1506,16 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
             draw_filled_circle(sx, sy, render_radius * 2.2f);
             SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 90);
             draw_filled_circle(sx, sy, render_radius * 1.5f);
-        } else if (b.parent == "10" && b.radius > 5e6) {
+        } else if (b.parent == "10" && b.radius > 5e6 && current_poi_index == -1) {
             SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 50);
             draw_filled_circle(sx, sy, render_radius * 1.5f);
         }
 
-        // Planet body
-        SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 255);
-        draw_filled_circle(sx, sy, render_radius);
+        // Draw Planet Body (textured sphere or solid fallback)
+        draw_textured_sphere(sx, sy, render_radius, b, massive_bodies);
 
-        // Saturn's Rings
-        if (b.id == "699") {
+        // Saturn's Rings (only drawn in space overview camera)
+        if (b.id == "699" && current_poi_index == -1) {
             SDL_SetRenderDrawColor(renderer, 190, 180, 160, 120);
             float rx1, ry1, rz1;
             float rx2, ry2, rz2;
@@ -891,7 +1546,7 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
 
     // 6. Draw HUD Dashboard Overlay
     if (show_ui) {
-        draw_ui(massive_bodies, minor_bodies, epoch_date, sim_speed_factor, is_paused, current_time_offset);
+        draw_ui(massive_bodies, minor_bodies, epoch_date, sim_speed_factor, is_paused, current_time_offset, epoch_jd);
     }
 
     // 7. Present frame

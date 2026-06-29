@@ -14,6 +14,7 @@ int main(int argc, char* argv[]) {
     std::vector<Body> minor_bodies;
     std::vector<Star> stars;
     std::string epoch_date = "";
+    double epoch_jd = 2461219.5;
     std::string data_path = "extended_state.json";
     
     if (argc > 1) {
@@ -21,12 +22,12 @@ int main(int argc, char* argv[]) {
     }
 
     std::cout << "Loading data from " << data_path << "..." << std::endl;
-    if (!load_extended_state(data_path, massive_bodies, minor_bodies, stars, epoch_date)) {
+    if (!load_extended_state(data_path, massive_bodies, minor_bodies, stars, epoch_date, epoch_jd)) {
         std::cerr << "Warning: Could not load extended state. Checking for fallback initial_state.json..." << std::endl;
         data_path = "initial_state.json";
         std::vector<Body> dummy_minor;
         std::vector<Star> dummy_stars;
-        if (!load_extended_state(data_path, massive_bodies, dummy_minor, dummy_stars, epoch_date)) {
+        if (!load_extended_state(data_path, massive_bodies, dummy_minor, dummy_stars, epoch_date, epoch_jd)) {
             std::cerr << "Error: FAILED to load fallback state as well. Aborting." << std::endl;
             return 1;
         }
@@ -116,7 +117,7 @@ int main(int argc, char* argv[]) {
         }
 
         // Render everything
-        sim_renderer.render(massive_bodies, minor_bodies, stars, epoch_date, sim_speed_factor, is_paused, current_time_offset);
+        sim_renderer.render(massive_bodies, minor_bodies, stars, epoch_date, sim_speed_factor, is_paused, current_time_offset, epoch_jd);
         
         // Frame rate delimiter (~60 FPS)
         SDL_Delay(16);

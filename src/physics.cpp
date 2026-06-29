@@ -108,17 +108,119 @@ void step_physics_massless(const std::vector<Body>& massive, std::vector<Body>& 
     }
 }
 
+void initialize_rotational_properties(Body& b) {
+    b.alpha0 = 0.0;
+    b.delta0 = 90.0 * M_PI / 180.0;
+    b.W0 = 0.0;
+    b.rotation_period = 0.0;
+
+    std::string name = b.name;
+    for (auto& c : name) c = std::tolower(static_cast<unsigned char>(c));
+
+    if (name == "sun") {
+        b.alpha0 = 286.13 * M_PI / 180.0;
+        b.delta0 = 63.87 * M_PI / 180.0;
+        b.W0 = 84.17 * M_PI / 180.0;
+        b.rotation_period = 25.38 * 86400.0;
+    } else if (name == "mercury") {
+        b.alpha0 = 281.01 * M_PI / 180.0;
+        b.delta0 = 61.45 * M_PI / 180.0;
+        b.W0 = 329.548 * M_PI / 180.0;
+        b.rotation_period = 58.646 * 86400.0;
+    } else if (name == "venus") {
+        b.alpha0 = 272.76 * M_PI / 180.0;
+        b.delta0 = 67.16 * M_PI / 180.0;
+        b.W0 = 160.20 * M_PI / 180.0;
+        b.rotation_period = -243.025 * 86400.0;
+    } else if (name == "earth") {
+        b.alpha0 = 0.0;
+        b.delta0 = 90.0 * M_PI / 180.0;
+        b.W0 = 280.46 * M_PI / 180.0;
+        b.rotation_period = 23.9344696 * 3600.0;
+    } else if (name == "moon") {
+        b.alpha0 = 269.99 * M_PI / 180.0;
+        b.delta0 = 66.53 * M_PI / 180.0;
+        b.W0 = 0.0;
+        b.rotation_period = 27.32166 * 86400.0;
+    } else if (name == "mars") {
+        b.alpha0 = 317.68 * M_PI / 180.0;
+        b.delta0 = 52.88 * M_PI / 180.0;
+        b.W0 = 176.63 * M_PI / 180.0;
+        b.rotation_period = 24.622962 * 3600.0;
+    } else if (name == "jupiter") {
+        b.alpha0 = 268.05 * M_PI / 180.0;
+        b.delta0 = 64.49 * M_PI / 180.0;
+        b.W0 = 284.95 * M_PI / 180.0;
+        b.rotation_period = 9.925 * 3600.0;
+    } else if (name == "saturn") {
+        b.alpha0 = 40.58 * M_PI / 180.0;
+        b.delta0 = 83.54 * M_PI / 180.0;
+        b.W0 = 38.90 * M_PI / 180.0;
+        b.rotation_period = 10.656 * 3600.0;
+    } else if (name == "uranus") {
+        b.alpha0 = 257.31 * M_PI / 180.0;
+        b.delta0 = -15.18 * M_PI / 180.0;
+        b.W0 = 203.81 * M_PI / 180.0;
+        b.rotation_period = -17.24 * 3600.0;
+    } else if (name == "neptune") {
+        b.alpha0 = 299.36 * M_PI / 180.0;
+        b.delta0 = 42.95 * M_PI / 180.0;
+        b.W0 = 44.90 * M_PI / 180.0;
+        b.rotation_period = 16.11 * 3600.0;
+    } else if (name == "pluto") {
+        b.alpha0 = 132.99 * M_PI / 180.0;
+        b.delta0 = -6.16 * M_PI / 180.0;
+        b.W0 = 302.69 * M_PI / 180.0;
+        b.rotation_period = -6.387 * 86400.0;
+    } else if (b.parent == "599") { // Jupiter Moons
+        if (name == "io") b.rotation_period = 1.769 * 86400.0;
+        else if (name == "europa") b.rotation_period = 3.551 * 86400.0;
+        else if (name == "ganymede") b.rotation_period = 7.154 * 86400.0;
+        else if (name == "callisto") b.rotation_period = 16.689 * 86400.0;
+        b.alpha0 = 268.05 * M_PI / 180.0;
+        b.delta0 = 64.49 * M_PI / 180.0;
+    } else if (b.parent == "699") { // Saturn Moons
+        if (name == "mimas") b.rotation_period = 0.942 * 86400.0;
+        else if (name == "enceladus") b.rotation_period = 1.370 * 86400.0;
+        else if (name == "tethys") b.rotation_period = 1.888 * 86400.0;
+        else if (name == "dione") b.rotation_period = 2.737 * 86400.0;
+        else if (name == "rhea") b.rotation_period = 4.518 * 86400.0;
+        else if (name == "titan") b.rotation_period = 15.945 * 86400.0;
+        else if (name == "iapetus") b.rotation_period = 79.330 * 86400.0;
+        b.alpha0 = 40.58 * M_PI / 180.0;
+        b.delta0 = 83.54 * M_PI / 180.0;
+    } else if (b.parent == "799") { // Uranus Moons
+        if (name == "miranda") b.rotation_period = -1.413 * 86400.0;
+        else if (name == "ariel") b.rotation_period = -2.520 * 86400.0;
+        else if (name == "umbriel") b.rotation_period = -4.144 * 86400.0;
+        else if (name == "titania") b.rotation_period = -8.706 * 86400.0;
+        else if (name == "oberon") b.rotation_period = -13.463 * 86400.0;
+        b.alpha0 = 257.31 * M_PI / 180.0;
+        b.delta0 = -15.18 * M_PI / 180.0;
+    } else if (b.parent == "899") { // Neptune Moons
+        if (name == "triton") b.rotation_period = -5.877 * 86400.0;
+        b.alpha0 = 299.36 * M_PI / 180.0;
+        b.delta0 = 42.95 * M_PI / 180.0;
+    } else if (b.parent == "999") { // Pluto Moons
+        if (name == "charon") b.rotation_period = -6.387 * 86400.0;
+        b.alpha0 = 132.99 * M_PI / 180.0;
+        b.delta0 = -6.16 * M_PI / 180.0;
+    }
+}
+
 bool load_initial_state(const std::string& filepath, std::vector<Body>& bodies, std::string& epoch_date) {
     std::vector<Body> minor_dummy;
     std::vector<Star> stars_dummy;
-    return load_extended_state(filepath, bodies, minor_dummy, stars_dummy, epoch_date);
+    double epoch_jd_dummy = 0.0;
+    return load_extended_state(filepath, bodies, minor_dummy, stars_dummy, epoch_date, epoch_jd_dummy);
 }
 
 bool load_extended_state(const std::string& filepath, 
                          std::vector<Body>& massive_bodies, 
                          std::vector<Body>& minor_bodies, 
                          std::vector<Star>& stars, 
-                         std::string& epoch_date) {
+                         std::string& epoch_date,
+                         double& epoch_jd) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
         std::cerr << "Error: Could not open JSON system state file: " << filepath << std::endl;
@@ -137,6 +239,12 @@ bool load_extended_state(const std::string& filepath,
         epoch_date = j["epoch_date"].get<std::string>();
     } else {
         epoch_date = "Unknown";
+    }
+
+    if (j.contains("epoch_jd")) {
+        epoch_jd = j["epoch_jd"].get<double>();
+    } else {
+        epoch_jd = 2461219.5; // default
     }
 
     // 1. Load Massive major bodies
@@ -182,6 +290,8 @@ bool load_extended_state(const std::string& filepath,
         b.last_trail_pos[2] = b.pos[2];
 
         b.is_comet = false;
+
+        initialize_rotational_properties(b);
 
         massive_bodies.push_back(b);
     }

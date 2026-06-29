@@ -1,14 +1,19 @@
-# Newtonian N-Body Solar System Simulator (Phase 2)
+# Newtonian N-Body Solar System Simulator (Phase 3)
 
 A high-performance Newtonian gravity simulation of the solar system featuring **3,650+ objects** (Sun, planets, Pluto, 20 major moons, 2,000+ real asteroids, famous comets, Kuiper Belt dwarf planets, and Oort Cloud detached objects), set against a backdrop of **1,600+ real fixed background stars** from the Yale Bright Star Catalog.
 
-## Phase 2 Features
+## Phase 3 Features
 
-- **Massless Particles Optimization (Restricted N-Body)**: The physics engine simulates thousands of asteroids and comets in real time by dividing bodies into massive bodies ($O(N^2)$ gravity interactions) and massless particles ($O(N \cdot M)$ gravity interactions where particles are attracted by massive bodies but don't attract each other).
-- **Famous Comets**: Simulates highly eccentric comet orbits (e.g. 1P/Halley, 2P/Encke, Hale-Bopp) with glowing cyan cores and trailing traces.
-- **Fixed Stars Background**: Projects 1,604 real stars (visual magnitude $< 5.0$, parsed from the Yale Bright Star Catalog via VizieR) onto the celestial sphere. Stars rotate in 3D with the camera but remain invariant to camera panning (0 parallax).
-- **Keplerian Drift Calibration**: Continuously tracks the numerical integration drift error of Earth compared to its analytical Keplerian J2000 orbit relative to the Sun, displaying it in real time on the HUD.
-- **Improved HUD Overlay**: Displays active object tallies, star/trail/asteroid toggles, and supports camera focusing/centering on comets.
+- **Surface Point-of-View (PoV) Viewports**: Witness the sky and horizon directly from the surface of solar system bodies! Includes six predefined POIs:
+  - *Munich, Germany (Earth)*: Watch the diurnal star rotation and Sun transitions.
+  - *Apollo 17 Landing Spot (Moon)*: Stand in the Taurus-Littrow valley and witness a tidally locked Earth rise.
+  - *Mare Orientale Limb (Moon)*: Stand on the edge of the Moon's Orientale basin and observe Earth libration rising and setting.
+  - *Gale Crater (Mars)*: Stand in Gale Crater and track Phobos/Deimos transiting the Sun.
+  - *Venera 13 Spot (Venus)*: Experience the slow daylight transits under a thick yellowish sky.
+  - *Huygens Landing (Titan)*: Observe Saturn rising/setting along the horizon in an orange hazy sky.
+- **True Rotational Geometries**: Simulates rotation speeds, obliquities, pole tilts (RA/Dec coordinates of the north pole), and Prime Meridian angles ($W_0$) for major planetary bodies based on real IAU pole models.
+- **Horizon & Atmosphere Rendering**: Draws day/night vertical color gradient skies based on local Sun altitudes, featuring glowing scattering halos around the Sun and custom mountain silhouette horizons matching the body type.
+- **CPU-Based UV Spherical Planet Texturing**: Decodes equirectangular 1K planetary maps using Sean Barrett's header-only `stb_image.h` and maps them onto spheres using a custom software UV mapper with Lambertian lighting shading (visualizing planetary phases).
 
 ---
 
@@ -26,7 +31,7 @@ Ensure Python and `uv` are available.
 ### 2. Fetch Extended Orbital & Star States
 Run the data exporter to query JPL Horizons (massive planets), the JPL Small-Body Database (2,200 asteroids and comets), and VizieR (fixed stars) for our simulation epoch (`2026-06-28`):
 ```bash
-# This will write extended_state.json
+# This will write extended_state.json and download 1K planetary textures to textures/
 uv run python fetch_extended_state.py --asteroids-limit 2200
 ```
 
@@ -47,13 +52,18 @@ cmake --build build --config Release
 ## Interactive Controls
 
 ### Viewport Camera Controls
-- **Left Mouse Drag**: Rotate camera yaw and pitch (view the orbital plane from any 3D angle).
-- **Right Mouse Drag**: Pan the camera viewport parallel to the screen.
-- **Scroll Wheel**: Zoom in and out.
-- **`[Tab]`**: Cycle camera focus targets (Overview -> Sun -> Planets -> Moons -> Comets).
+- **Left Mouse Drag**: 
+  - *Space Overview Camera*: Rotate camera yaw and pitch around the focused body.
+  - *Surface Viewport Camera*: Pan the observer's looking direction (changes Azimuth and Altitude).
+- **Right Mouse Drag**: 
+  - *Space Overview Camera*: Pan the camera viewport parallel to the screen.
+  - *Surface Viewport Camera*: Pan offsets.
+- **Scroll Wheel**: Zoom in / out (acts as a camera focal length zoom in surface mode).
+- **`[Tab]`**: Cycle camera focus targets in space mode (Overview -> Sun -> Planets -> Moons -> Comets).
 - **`[R]`**: Reset camera offsets and rotation to default top-down overview.
 
 ### Simulation Controls
+- **`[P]`**: Cycle viewpoints (Space Overview -> Munich, Germany -> Apollo 17 -> Mare Orientale Limb -> Gale Crater -> Venera 13 -> Huygens Landing -> Space Overview).
 - **`[Space]`**: Pause / Resume physics propagation.
 - **`[` and `]`**: Decrease / Increase simulation time warp speed.
 - **`[S]`**: Toggle background stars ON / OFF.
@@ -66,11 +76,11 @@ cmake --build build --config Release
 
 ## Codebase Architecture
 
-- [fetch_extended_state.py](file:///Users/dsc/Codeberg/solar/fetch_extended_state.py): Python data query script. Solves Kepler's equations to compute Cartesian coordinates from Keplerian elements for asteroids/comets, downloads Yale Bright Stars coordinates, and compiles everything into a JSON state.
-- [src/physics.hpp](file:///Users/dsc/Codeberg/solar/src/physics.hpp): Declares the `Body` and `Star` structures, solver updates, and the [get_earth_drift](file:///Users/dsc/Codeberg/solar/src/physics.cpp#L236) error tracking metric.
-- [src/physics.cpp](file:///Users/dsc/Codeberg/solar/src/physics.cpp): Implements N-body and restricted N-body Verlet solvers, and the Keplerian orbit solver for Earth.
-- [src/renderer.hpp](file:///Users/dsc/Codeberg/solar/src/renderer.hpp): Declares the renderer parameters.
-- [src/renderer.cpp](file:///Users/dsc/Codeberg/solar/src/renderer.cpp): Implements the coordinate projection matrix ([project](file:///Users/dsc/Codeberg/solar/src/renderer.cpp#L292) and [project_star](file:///Users/dsc/Codeberg/solar/src/renderer.cpp#L326)) and the Sinclair 8x8 font HUD.
+- [fetch_extended_state.py](file:///Users/dsc/Codeberg/solar/fetch_extended_state.py): Python data query script. Solves Kepler's equations to compute Cartesian coordinates from Keplerian elements for asteroids/comets, downloads Yale Bright Stars coordinates, caches API responses, and downloads 1K planet textures.
+- [src/physics.hpp](file:///Users/dsc/Codeberg/solar/src/physics.hpp): Declares the `Body` and `Star` structures, and adds J2000 pole element properties (`alpha0`, `delta0`, `W0`, `rotation_period`).
+- [src/physics.cpp](file:///Users/dsc/Codeberg/solar/src/physics.cpp): Implements J2000 epoch JD parser, N-body / restricted N-body Verlet solvers, and rotational dynamics pole coordinates.
+- [src/renderer.hpp](file:///Users/dsc/Codeberg/solar/src/renderer.hpp): Declares the renderer parameters, custom `Texture` structures, `PointOfInterest` models, and horizon projection functions.
+- [src/renderer.cpp](file:///Users/dsc/Codeberg/solar/src/renderer.cpp): Implements perspective surface projection methods, coordinate basis rotations, CPU UV software texture mapping, day/night atmospheric gradients, horizon hills, and Sinclair font overlay.
 - [src/main.cpp](file:///Users/dsc/Codeberg/solar/src/main.cpp): Program entry loop driving the sub-stepping physics engine and coordinating frames.
 
 ---
