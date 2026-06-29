@@ -135,12 +135,12 @@ void initialize_rotational_properties(Body& b) {
     } else if (name == "earth") {
         b.alpha0 = 0.0;
         b.delta0 = 90.0 * M_PI / 180.0;
-        b.W0 = 280.46 * M_PI / 180.0;
+        b.W0 = 190.1479 * M_PI / 180.0;
         b.rotation_period = 23.9344696 * 3600.0;
     } else if (name == "moon") {
         b.alpha0 = 269.99 * M_PI / 180.0;
         b.delta0 = 66.53 * M_PI / 180.0;
-        b.W0 = 0.0;
+        b.W0 = 38.314 * M_PI / 180.0;
         b.rotation_period = 27.32166 * 86400.0;
     } else if (name == "mars") {
         b.alpha0 = 317.68 * M_PI / 180.0;
