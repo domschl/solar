@@ -1576,7 +1576,7 @@ static std::string jd_to_gregorian_str(double jd) {
 void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const std::vector<Body>& minor_bodies, const std::string& epoch_date, double sim_speed_factor, bool is_paused, double current_time_offset, double epoch_jd) {
     // 1. Draw dashboard container (Glassmorphic dark panel at top-left)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect panel_rect = { 15.0f, 15.0f, 380.0f, 340.0f };
+    SDL_FRect panel_rect = { 15.0f, 15.0f, 475.0f, 250.0f };
     SDL_RenderFillRect(renderer, &panel_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &panel_rect);
@@ -1671,13 +1671,13 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
 
         if (fb) {
             SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-            SDL_FRect det_rect = { 15.0f, window_height - 235.0f, 360.0f, 220.0f };
+            SDL_FRect det_rect = { 15.0f, window_height - 155.0f, 360.0f, 140.0f };
             SDL_RenderFillRect(renderer, &det_rect);
             SDL_SetRenderDrawColor(renderer, fb->color[0], fb->color[1], fb->color[2], 255);
             SDL_RenderRect(renderer, &det_rect);
 
             SDL_SetRenderDrawColor(renderer, fb->color[0], fb->color[1], fb->color[2], 255);
-            draw_string(fb->name, 25.0f, window_height - 225.0f, 2.0f);
+            draw_string(fb->name, 25.0f, window_height - 145.0f, 2.0f);
 
             std::stringstream ss_det;
             double v_x = fb->vel[0], v_y = fb->vel[1], v_z = fb->vel[2];
@@ -1724,7 +1724,7 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
             }
             
             SDL_SetRenderDrawColor(renderer, 220, 220, 255, 255);
-            draw_string(ss_det.str(), 25.0f, window_height - 195.0f, 1.0f);
+            draw_string(ss_det.str(), 25.0f, window_height - 115.0f, 1.0f);
         }
     }
 
@@ -1759,25 +1759,25 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
 
     // 4. Draw list of major bodies at the right (sidebar)
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect list_rect = { window_width - 225.0f, 280.0f, 210.0f, window_height - 295.0f };
+    SDL_FRect list_rect = { window_width - 295.0f, 305.0f, 280.0f, 320.0f };
     SDL_RenderFillRect(renderer, &list_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &list_rect);
 
     SDL_SetRenderDrawColor(renderer, 0, 180, 255, 255);
-    draw_string("CELESTIAL BODIES", window_width - 215.0f, 290.0f, 1.0f);
+    draw_string("CELESTIAL BODIES", window_width - 285.0f, 315.0f, 1.0f);
 
-    float item_y = 315.0f;
+    float item_y = 340.0f;
     for (size_t i = 0; i < massive_bodies.size(); ++i) {
         const auto& b = massive_bodies[i];
         bool is_major = (b.parent == "" || b.parent == "10" || b.id == "301" || b.id == "606" || b.id == "503");
         if (!is_major) continue;
 
-        if (item_y > window_height - 35.0f) break;
+        if (item_y > 305.0f + 320.0f - 20.0f) break;
 
         if ((int)i == camera.focused_index) {
             SDL_SetRenderDrawColor(renderer, 40, 60, 100, 255);
-            SDL_FRect high_rect = { window_width - 220.0f, item_y - 2.0f, 200.0f, 14.0f };
+            SDL_FRect high_rect = { window_width - 290.0f, item_y - 2.0f, 270.0f, 14.0f };
             SDL_RenderFillRect(renderer, &high_rect);
             SDL_SetRenderDrawColor(renderer, 0, 200, 255, 255);
         } else {
@@ -1788,7 +1788,7 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
         if (b.parent != "" && b.parent != "10") {
             name_str = " -> " + name_str;
         }
-        draw_string(name_str, window_width - 210.0f, item_y, 1.0f);
+        draw_string(name_str, window_width - 280.0f, item_y, 1.0f);
         item_y += 15.0f;
     }
 
@@ -1797,19 +1797,19 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     int current_comet_num = 0;
     for (const auto& b : minor_bodies) {
         if (b.is_comet) {
-            if (item_y > window_height - 35.0f) break;
+            if (item_y > 305.0f + 320.0f - 20.0f) break;
             
             int this_focused_idx = comet_idx_base + current_comet_num;
             if (this_focused_idx == camera.focused_index) {
                 SDL_SetRenderDrawColor(renderer, 40, 60, 100, 255);
-                SDL_FRect high_rect = { window_width - 220.0f, item_y - 2.0f, 200.0f, 14.0f };
+                SDL_FRect high_rect = { window_width - 290.0f, item_y - 2.0f, 270.0f, 14.0f };
                 SDL_RenderFillRect(renderer, &high_rect);
                 SDL_SetRenderDrawColor(renderer, 0, 200, 255, 255);
             } else {
                 SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 255);
             }
 
-            draw_string(" * " + b.name, window_width - 210.0f, item_y, 1.0f);
+            draw_string(" * " + b.name, window_width - 280.0f, item_y, 1.0f);
             item_y += 15.0f;
             current_comet_num++;
         }
