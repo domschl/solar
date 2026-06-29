@@ -150,14 +150,26 @@ def kepler_to_cartesian(a_au, e, i_deg, om_deg, w_deg, ma_deg, epoch_jd, target_
     r31 = sin_w * sin_i
     r32 = cos_w * sin_i
     
-    x = r11 * x_orb + r12 * y_orb
-    y = r21 * x_orb + r22 * y_orb
-    z = r31 * x_orb + r32 * y_orb
+    x_ecl = r11 * x_orb + r12 * y_orb
+    y_ecl = r21 * x_orb + r22 * y_orb
+    z_ecl = r31 * x_orb + r32 * y_orb
     
-    vx = r11 * vx_orb + r12 * vy_orb
-    vy = r21 * vx_orb + r22 * vy_orb
-    vz = r31 * vx_orb + r32 * vy_orb
-    
+    vx_ecl = r11 * vx_orb + r12 * vy_orb
+    vy_ecl = r21 * vx_orb + r22 * vy_orb
+    vz_ecl = r31 * vx_orb + r32 * vy_orb
+
+    # Rotate from J2000 ecliptic to J2000 equatorial frame around the X-axis (Vernal Equinox)
+    eps = math.radians(23.4392911)
+    cos_eps, sin_eps = math.cos(eps), math.sin(eps)
+
+    x = x_ecl
+    y = y_ecl * cos_eps - z_ecl * sin_eps
+    z = y_ecl * sin_eps + z_ecl * cos_eps
+
+    vx = vx_ecl
+    vy = vy_ecl * cos_eps - vz_ecl * sin_eps
+    vz = vy_ecl * sin_eps + vz_ecl * cos_eps
+
     return [x, y, z], [vx, vy, vz]
 
 CACHE_DIR = ".cache"
@@ -240,7 +252,7 @@ def main() -> None:
 
         try:
             obj = Horizons(id=jpl_id, location="@0", epochs=epoch.jd)
-            vec = obj.vectors()
+            vec = obj.vectors(refplane="earth")
             
             x = float(vec["x"][0]) * AU_TO_M
             y = float(vec["y"][0]) * AU_TO_M
