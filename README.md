@@ -60,6 +60,7 @@ cmake --build build --config Release
   - *Surface Viewport Camera*: Pan offsets.
 - **Scroll Wheel**: Zoom in / out (acts as a camera focal length zoom in surface mode).
 - **`[Tab]`**: Cycle camera focus targets in space mode (Overview -> Sun -> Planets -> Moons -> Comets).
+- **`[Arrow Keys]`**: Look around (rotate camera Yaw/Pitch, or Azimuth/Altitude in surface viewpoint mode). Hold **`[Shift]`** for fine-precision adjustments.
 - **`[R]`**: Reset camera offsets and rotation to default top-down overview.
 
 ### Simulation Controls

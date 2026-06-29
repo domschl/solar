@@ -342,6 +342,28 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
                 sim_speed_factor *= 1.5;
                 if (sim_speed_factor > 3.15e7) sim_speed_factor = 3.15e7;
                 break;
+            case SDLK_LEFT: {
+                double step = (SDL_GetModState() & SDL_KMOD_SHIFT) ? 0.01 : 0.05;
+                camera.yaw -= step;
+                break;
+            }
+            case SDLK_RIGHT: {
+                double step = (SDL_GetModState() & SDL_KMOD_SHIFT) ? 0.01 : 0.05;
+                camera.yaw += step;
+                break;
+            }
+            case SDLK_UP: {
+                double step = (SDL_GetModState() & SDL_KMOD_SHIFT) ? 0.005 : 0.03;
+                camera.pitch += step;
+                if (camera.pitch > M_PI_2 - 0.01) camera.pitch = M_PI_2 - 0.01;
+                break;
+            }
+            case SDLK_DOWN: {
+                double step = (SDL_GetModState() & SDL_KMOD_SHIFT) ? 0.005 : 0.03;
+                camera.pitch -= step;
+                if (camera.pitch < -M_PI_2 + 0.01) camera.pitch = -M_PI_2 + 0.01;
+                break;
+            }
             default:
                 break;
         }
@@ -1167,7 +1189,7 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
     ss << "Earth drift: " << std::fixed << std::setprecision(3) << (drift / 1000.0) << " km\n";
     
     // Keyboard instructions shortcut guide
-    ss << "Hotkeys:    [P] Viewpoint | [Tab] Focus | [Space] Pause";
+    ss << "Hotkeys:    [P] Viewpoint | [Tab] Focus | [Arrows] Look Dir | [Space] Pause";
     
     draw_string(ss.str(), 25.0f, 55.0f, 1.0f);
 
