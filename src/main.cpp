@@ -68,7 +68,7 @@ int main(int argc, char* argv[]) {
         // Process OS Window Events
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            sim_renderer.handle_event(event, massive_bodies, minor_bodies, sim_speed_factor, is_paused, current_time_offset, epoch_jd);
+            sim_renderer.handle_event(event, massive_bodies, minor_bodies, stars, sim_speed_factor, is_paused, current_time_offset, epoch_jd);
         }
 
         // Physics Solver Execution

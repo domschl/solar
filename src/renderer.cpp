@@ -264,7 +264,7 @@ void SimulationRenderer::reset_camera(const std::vector<Body>& massive_bodies, c
     }
 }
 
-void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, double& sim_speed_factor, bool& is_paused, double& current_time_offset, double epoch_jd) {
+void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>& massive_bodies, std::vector<Body>& minor_bodies, const std::vector<Star>& stars, double& sim_speed_factor, bool& is_paused, double& current_time_offset, double epoch_jd) {
     if (event.type == SDL_EVENT_QUIT) {
         close_requested = true;
     } 
@@ -335,6 +335,12 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
                 break;
             case SDLK_A:
                 show_asteroids = !show_asteroids;
+                break;
+            case SDLK_C:
+                show_star_labels = !show_star_labels;
+                break;
+            case SDLK_D:
+                show_asteroid_labels = !show_asteroid_labels;
                 break;
             case SDLK_LEFTBRACKET: {
                 double sign = (sim_speed_factor >= 0.0) ? 1.0 : -1.0;
@@ -414,6 +420,8 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
             mouse_left_pressed = true;
             mouse_last_x = event.button.x;
             mouse_last_y = event.button.y;
+            mouse_click_start_x = event.button.x;
+            mouse_click_start_y = event.button.y;
         } else if (event.button.button == SDL_BUTTON_RIGHT) {
             mouse_right_pressed = true;
             mouse_last_x = event.button.x;
@@ -423,6 +431,79 @@ void SimulationRenderer::handle_event(const SDL_Event& event, std::vector<Body>&
     else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
         if (event.button.button == SDL_BUTTON_LEFT) {
             mouse_left_pressed = false;
+            
+            float dx = event.button.x - mouse_click_start_x;
+            float dy = event.button.y - mouse_click_start_y;
+            float dist = std::sqrt(dx*dx + dy*dy);
+            if (dist < 4.0f) {
+                std::string best_name = "";
+                std::string best_type = "";
+                float best_sx = -1000.0f;
+                float best_sy = -1000.0f;
+                double min_dist = 12.0; // click detection radius
+                
+                // A. Check Massive Bodies
+                for (const auto& b : massive_bodies) {
+                    float sx, sy, sz;
+                    project(b.pos[0], b.pos[1], b.pos[2], sx, sy, sz, massive_bodies, minor_bodies);
+                    double d = std::sqrt(std::pow(event.button.x - sx, 2) + std::pow(event.button.y - sy, 2));
+                    if (d < min_dist) {
+                        min_dist = d;
+                        best_name = b.name;
+                        best_type = (b.parent == "" || b.parent == "10") ? "Planet" : "Moon";
+                        if (b.id == "10") best_type = "Star";
+                        best_sx = sx;
+                        best_sy = sy;
+                    }
+                }
+                
+                // B. Check Minor Bodies
+                if (show_asteroids) {
+                    for (const auto& b : minor_bodies) {
+                        float sx, sy, sz;
+                        project(b.pos[0], b.pos[1], b.pos[2], sx, sy, sz, massive_bodies, minor_bodies);
+                        double d = std::sqrt(std::pow(event.button.x - sx, 2) + std::pow(event.button.y - sy, 2));
+                        if (d < min_dist) {
+                            min_dist = d;
+                            best_name = b.name;
+                            best_type = b.is_comet ? "Comet" : "Asteroid";
+                            best_sx = sx;
+                            best_sy = sy;
+                        }
+                    }
+                }
+                
+                // C. Check Stars
+                if (show_stars) {
+                    for (const auto& star : stars) {
+                        float sx, sy;
+                        project_star(star.ra, star.dec, sx, sy, massive_bodies);
+                        double d = std::sqrt(std::pow(event.button.x - sx, 2) + std::pow(event.button.y - sy, 2));
+                        if (d < min_dist) {
+                            min_dist = d;
+                            best_name = star.name;
+                            best_type = "Star";
+                            best_sx = sx;
+                            best_sy = sy;
+                        }
+                    }
+                }
+                
+                if (!best_name.empty()) {
+                    if (selected_object_name == best_name) {
+                        selected_object_name = "";
+                        selected_object_type = "";
+                    } else {
+                        selected_object_name = best_name;
+                        selected_object_type = best_type;
+                        selected_object_screen_x = best_sx;
+                        selected_object_screen_y = best_sy;
+                    }
+                } else {
+                    selected_object_name = "";
+                    selected_object_type = "";
+                }
+            }
         } else if (event.button.button == SDL_BUTTON_RIGHT) {
             mouse_right_pressed = false;
         }
@@ -1390,13 +1471,13 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
 
     // 3. Draw Legend / Quick Shortcuts at top-right
     SDL_SetRenderDrawColor(renderer, 15, 15, 25, 200);
-    SDL_FRect help_rect = { window_width - 295.0f, 15.0f, 280.0f, 250.0f };
+    SDL_FRect help_rect = { window_width - 295.0f, 15.0f, 280.0f, 280.0f };
     SDL_RenderFillRect(renderer, &help_rect);
     SDL_SetRenderDrawColor(renderer, 60, 80, 120, 255);
     SDL_RenderRect(renderer, &help_rect);
 
     SDL_SetRenderDrawColor(renderer, 0, 180, 255, 255);
-    draw_string("KEYBOARD COMMANDS", window_width - 285.0f, 25.0f, 1.0f);
+    draw_string("KEYBOARD & MOUSE", window_width - 285.0f, 25.0f, 1.0f);
 
     SDL_SetRenderDrawColor(renderer, 180, 190, 220, 255);
     std::string help_text = 
@@ -1411,6 +1492,9 @@ void SimulationRenderer::draw_ui(const std::vector<Body>& massive_bodies, const 
         "[L]       Size Scale (Log/Phys)\n"
         "[S]       Toggle Stars BG\n"
         "[A]       Toggle Asteroids\n"
+        "[C]       Toggle Star Names\n"
+        "[D]       Toggle Asteroid Names\n"
+        "[L-Click] Select body / star\n"
         "[H]       Toggle HUD overlay";
     draw_string(help_text, window_width - 285.0f, 47.0f, 1.0f);
 
@@ -1518,6 +1602,10 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
             } else {
                 SDL_RenderPoint(renderer, sx, sy);
             }
+            if (show_star_labels && show_ui) {
+                SDL_SetRenderDrawColor(renderer, 100, 160, 220, 150);
+                draw_string(star.name, sx + 5.0f, sy - 4.0f, 0.8f);
+            }
         }
     }
 
@@ -1596,6 +1684,11 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
                 // Draw asteroid as a single point
                 SDL_SetRenderDrawColor(renderer, b.color[0], b.color[1], b.color[2], 180);
                 SDL_RenderPoint(renderer, sx, sy);
+                
+                if (show_asteroid_labels && show_ui) {
+                    SDL_SetRenderDrawColor(renderer, 150, 150, 150, 120);
+                    draw_string(b.name, sx + 5.0f, sy - 4.0f, 0.7f);
+                }
             }
         }
     }
@@ -1681,6 +1774,88 @@ void SimulationRenderer::render(const std::vector<Body>& massive_bodies, const s
         if (is_major && show_ui) {
             SDL_SetRenderDrawColor(renderer, 200, 200, 230, 200);
             draw_string(b.name, sx + render_radius + 5.0f, sy - 4.0f, 1.0f);
+        }
+    }
+
+    // 5.5 Draw Selected Object Reticle and details card
+    if (!selected_object_name.empty()) {
+        float sel_sx = -1000.0f;
+        float sel_sy = -1000.0f;
+        std::string sel_info = "";
+        
+        // A. Check Massive Bodies
+        for (const auto& b : massive_bodies) {
+            if (b.name == selected_object_name) {
+                float sz;
+                project(b.pos[0], b.pos[1], b.pos[2], sel_sx, sel_sy, sz, massive_bodies, minor_bodies);
+                sel_info = (b.parent == "" || b.parent == "10") ? "Planet" : "Moon";
+                if (b.id == "10") sel_info = "Star (Sun)";
+                
+                double dx = b.pos[0] - massive_bodies[0].pos[0];
+                double dy = b.pos[1] - massive_bodies[0].pos[1];
+                double dz = b.pos[2] - massive_bodies[0].pos[2];
+                double dist_au = std::sqrt(dx*dx + dy*dy + dz*dz) / 1.496e11;
+                char dist_str[64];
+                std::snprintf(dist_str, sizeof(dist_str), "Dist: %.2f AU", dist_au);
+                sel_info += " | " + std::string(dist_str);
+                break;
+            }
+        }
+        
+        // B. Check Minor Bodies
+        if (sel_info.empty()) {
+            for (const auto& b : minor_bodies) {
+                if (b.name == selected_object_name) {
+                    float sz;
+                    project(b.pos[0], b.pos[1], b.pos[2], sel_sx, sel_sy, sz, massive_bodies, minor_bodies);
+                    sel_info = b.is_comet ? "Comet" : "Asteroid";
+                    
+                    double dx = b.pos[0] - massive_bodies[0].pos[0];
+                    double dy = b.pos[1] - massive_bodies[0].pos[1];
+                    double dz = b.pos[2] - massive_bodies[0].pos[2];
+                    double dist_au = std::sqrt(dx*dx + dy*dy + dz*dz) / 1.496e11;
+                    char dist_str[64];
+                    std::snprintf(dist_str, sizeof(dist_str), "Dist: %.2f AU", dist_au);
+                    sel_info += " | " + std::string(dist_str);
+                    break;
+                }
+            }
+        }
+        
+        // C. Check Stars
+        if (sel_info.empty()) {
+            for (const auto& star : stars) {
+                if (star.name == selected_object_name) {
+                    project_star(star.ra, star.dec, sel_sx, sel_sy, massive_bodies);
+                    char mag_str[64];
+                    std::snprintf(mag_str, sizeof(mag_str), "Mag: %.2f", star.mag);
+                    sel_info = "Star | " + std::string(mag_str);
+                    break;
+                }
+            }
+        }
+        
+        if (!sel_info.empty() && sel_sx >= 0 && sel_sx <= window_width && sel_sy >= 0 && sel_sy <= window_height) {
+            SDL_SetRenderDrawColor(renderer, 0, 255, 120, 255); // Neon green
+            float r_box = 8.0f;
+            SDL_RenderLine(renderer, sel_sx - r_box, sel_sy - r_box, sel_sx - r_box + 4, sel_sy - r_box);
+            SDL_RenderLine(renderer, sel_sx - r_box, sel_sy - r_box, sel_sx - r_box, sel_sy - r_box + 4);
+            
+            SDL_RenderLine(renderer, sel_sx + r_box, sel_sy - r_box, sel_sx + r_box - 4, sel_sy - r_box);
+            SDL_RenderLine(renderer, sel_sx + r_box, sel_sy - r_box, sel_sx + r_box, sel_sy - r_box + 4);
+            
+            SDL_RenderLine(renderer, sel_sx - r_box, sel_sy + r_box, sel_sx - r_box + 4, sel_sy + r_box);
+            SDL_RenderLine(renderer, sel_sx - r_box, sel_sy + r_box, sel_sx - r_box, sel_sy + r_box - 4);
+            
+            SDL_RenderLine(renderer, sel_sx + r_box, sel_sy + r_box, sel_sx + r_box - 4, sel_sy + r_box);
+            SDL_RenderLine(renderer, sel_sx + r_box, sel_sy + r_box, sel_sx + r_box, sel_sy + r_box - 4);
+            
+            if (show_ui) {
+                SDL_SetRenderDrawColor(renderer, 0, 255, 120, 220);
+                draw_string(selected_object_name, sel_sx + 12.0f, sel_sy - 10.0f, 1.0f);
+                SDL_SetRenderDrawColor(renderer, 0, 200, 100, 160);
+                draw_string(sel_info, sel_sx + 12.0f, sel_sy + 4.0f, 0.8f);
+            }
         }
     }
 
