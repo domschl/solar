@@ -1362,37 +1362,58 @@ void SimulationRenderer::draw_ground_and_mountains(const std::vector<Body>& mass
             };
 
             // 1. Draw faint ejecta blankets / soil patches (to break up solid color)
-            for (int i = 0; i < 15; ++i) {
+            for (int i = 0; i < 25; ++i) {
                 double vN = 10.0 + 180.0 * rand_float();
                 double vE = -100.0 + 200.0 * rand_float();
                 float sx, sy;
                 double z_cam;
                 if (project_local(vE, vN, -1.5, sx, sy, z_cam)) {
-                    float size = (float)((8.0 + 20.0 * rand_float()) / z_cam * f);
+                    float size = (float)((10.0 + 35.0 * rand_float()) / z_cam * f);
                     if (size > 2.0f && sy >= start_y) {
                         double aspect = (double)(sy - y_horizon) / f;
                         if (aspect < 0.05) aspect = 0.05;
                         if (aspect > 1.0) aspect = 1.0;
                         float size_y = size * (float)aspect;
 
-                        // Draw a soft light gray patch
-                        SDL_SetRenderDrawColor(renderer, ground_color[0] + 10, ground_color[1] + 10, ground_color[2] + 10, 45);
+                        // Mix of 70% bright ejecta blankets and 30% dark basalt patches
+                        if (rand_float() < 0.7f) {
+                            // Bright ejecta
+                            SDL_SetRenderDrawColor(renderer, 
+                                                   (Uint8)std::min(255, ground_color[0] + 30), 
+                                                   (Uint8)std::min(255, ground_color[1] + 30), 
+                                                   (Uint8)std::min(255, ground_color[2] + 30), 
+                                                   75);
+                        } else {
+                            // Dark basalt patches
+                            SDL_SetRenderDrawColor(renderer, 
+                                                   (Uint8)std::max(0, ground_color[0] - 18), 
+                                                   (Uint8)std::max(0, ground_color[1] - 18), 
+                                                   (Uint8)std::max(0, ground_color[2] - 18), 
+                                                   110);
+                        }
                         draw_filled_ellipse(sx, sy, size, size_y);
                     }
                 }
             }
 
             // 2. Draw grainy regolith sand/dust points
-            for (int i = 0; i < 5000; ++i) {
+            for (int i = 0; i < 15000; ++i) {
                 float gx = rand_float() * window_width;
                 float gy = start_y + rand_float() * (window_height - start_y);
-                int color_offset = (int)(-8 + 16 * rand_float());
+                int color_offset = (int)(-22 + 44 * rand_float());
                 SDL_SetRenderDrawColor(renderer, 
                                        (Uint8)std::clamp(ground_color[0] + color_offset, 0, 255),
                                        (Uint8)std::clamp(ground_color[1] + color_offset, 0, 255),
                                        (Uint8)std::clamp(ground_color[2] + color_offset, 0, 255), 
                                        255);
-                SDL_RenderPoint(renderer, gx, gy);
+                
+                // Draw as a 2-pixel horizontal grain in the near foreground for more texture depth
+                if (gy > window_height - 180.0f && rand_float() < 0.25f) {
+                    SDL_RenderPoint(renderer, gx, gy);
+                    SDL_RenderPoint(renderer, gx + 1.0f, gy);
+                } else {
+                    SDL_RenderPoint(renderer, gx, gy);
+                }
             }
 
             // A. Draw craters (drawn first, furthest to closest)
