@@ -1170,14 +1170,17 @@ static std::string jd_to_gregorian_str(double jd) {
     long long I = (long long)std::floor(jd_adj);
     double F = jd_adj - I;
 
-    long long B = I + 1524;
-    long long C = (long long)((B - 122.1) / 365.25);
-    long long D = (long long)(365.25 * C);
-    long long E = (long long)((B - D) / 30.6001);
-
-    int day = (int)(B - D - (long long)(30.6001 * E));
-    int month = (int)((E < 14) ? (E - 1) : (E - 13));
-    int year = (int)((month > 2) ? (C - 4716) : (C - 4715));
+    long long l = I + 68569;
+    long long n = (4 * l) / 146097;
+    l = l - (146097 * n + 3) / 4;
+    long long i = (4000 * (l + 1)) / 1461001;
+    l = l - (1461 * i) / 4 + 31;
+    long long j = (80 * l) / 2447;
+    
+    int day = (int)(l - (2447 * j) / 80);
+    l = j / 11;
+    int month = (int)(j + 2 - (12 * l));
+    int year = (int)(100 * (n - 49) + i + l);
 
     double day_frac = F * 24.0;
     int hour = (int)std::floor(day_frac);
