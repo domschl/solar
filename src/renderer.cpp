@@ -782,12 +782,32 @@ void SimulationRenderer::project_star(double ra, double dec, float& sx, float& s
     double sin_p = std::sin(camera.pitch);
     double cx = rx;
     double cy = ry * sin_p + rz * cos_p;
+    double cz = -ry * cos_p + rz * sin_p;
 
-    // Project using virtual constant scale factor to cancel camera distance
-    double screen_scale = std::min(window_width, window_height) * 0.45;
+    // Clip stars behind the camera
+    if (cz <= 0.01) {
+        sx = -10000;
+        sy = -10000;
+        return;
+    }
+
+    // Project using perspective projection so the star field covers the entire screen naturally.
+    // We adjust the virtual focal length to match the current camera zoom (distance) relative to the default 40 AU scale.
+    double zoom = 6.0e12 / camera.distance;
     
-    sx = (float)(window_width / 2.0 + cx * screen_scale);
-    sy = (float)(window_height / 2.0 - cy * screen_scale);
+    // To keep background stars visually pleasing even at extreme zooms (preventing them from completely disappearing),
+    // we apply a gentle logarithmic dampening to the star zoom factor.
+    double star_zoom = 1.0;
+    if (zoom > 1.0) {
+        star_zoom = 1.0 + std::log(zoom);
+    } else if (zoom < 1.0) {
+        star_zoom = std::max(0.1, zoom);
+    }
+    
+    double screen_scale = std::min(window_width, window_height) * 0.5 * star_zoom;
+    
+    sx = (float)(window_width / 2.0 + (cx / cz) * screen_scale);
+    sy = (float)(window_height / 2.0 - (cy / cz) * screen_scale);
 }
 
 void SimulationRenderer::draw_filled_circle(float cx, float cy, float radius) {
