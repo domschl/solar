@@ -32,7 +32,7 @@ Ensure Python and `uv` are available.
 Run the data exporter to query JPL Horizons (massive planets), the JPL Small-Body Database (2,200 asteroids and comets), and VizieR (fixed stars) for our simulation epoch (`2026-06-28`):
 ```bash
 # This will write extended_state.json and download 1K planetary textures to textures/
-uv run python fetch_extended_state.py --asteroids-limit 2200
+uv run python fetch_state.py --asteroids-limit 2200
 ```
 
 ### 3. Build the Simulator (C++)
@@ -79,12 +79,12 @@ cmake --build build --config Release
 
 ## Codebase Architecture
 
-- [fetch_extended_state.py](file:///Users/dsc/Codeberg/solar/fetch_extended_state.py): Python data query script. Solves Kepler's equations to compute Cartesian coordinates from Keplerian elements for asteroids/comets, downloads Yale Bright Stars coordinates, caches API responses, and downloads 1K planet textures.
-- [src/physics.hpp](file:///Users/dsc/Codeberg/solar/src/physics.hpp): Declares the `Body` and `Star` structures, and adds J2000 pole element properties (`alpha0`, `delta0`, `W0`, `rotation_period`).
-- [src/physics.cpp](file:///Users/dsc/Codeberg/solar/src/physics.cpp): Implements J2000 epoch JD parser, N-body / restricted N-body Verlet solvers, and rotational dynamics pole coordinates.
-- [src/renderer.hpp](file:///Users/dsc/Codeberg/solar/src/renderer.hpp): Declares the renderer parameters, custom `Texture` structures, `PointOfInterest` models, and horizon projection functions.
-- [src/renderer.cpp](file:///Users/dsc/Codeberg/solar/src/renderer.cpp): Implements perspective surface projection methods, coordinate basis rotations, CPU UV software texture mapping, day/night atmospheric gradients, horizon hills, and Sinclair font overlay.
-- [src/main.cpp](file:///Users/dsc/Codeberg/solar/src/main.cpp): Program entry loop driving the sub-stepping physics engine and coordinating frames.
+- [fetch_state.py](fetch_state.py): Python data query script. Solves Kepler's equations to compute Cartesian coordinates from Keplerian elements for asteroids/comets, downloads Yale Bright Stars coordinates, caches API responses, and downloads 1K planet textures.
+- [src/physics.hpp](src/physics.hpp): Declares the `Body` and `Star` structures, and adds J2000 pole element properties (`alpha0`, `delta0`, `W0`, `rotation_period`).
+- [src/physics.cpp](src/physics.cpp): Implements J2000 epoch JD parser, N-body / restricted N-body Verlet solvers, and rotational dynamics pole coordinates.
+- [src/renderer.hpp](src/renderer.hpp): Declares the renderer parameters, custom `Texture` structures, `PointOfInterest` models, and horizon projection functions.
+- [src/renderer.cpp](src/renderer.cpp): Implements perspective surface projection methods, coordinate basis rotations, CPU UV software texture mapping, day/night atmospheric gradients, horizon hills, and Sinclair font overlay.
+- [src/main.cpp](src/main.cpp): Program entry loop driving the sub-stepping physics engine and coordinating frames.
 
 ---
 
