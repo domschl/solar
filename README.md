@@ -28,10 +28,10 @@ brew install sdl3 nlohmann-json
 
 Ensure Python and `uv` are available.
 
-### 2. Fetch Extended Orbital & Star States
-Run the data exporter to query JPL Horizons (massive planets), the JPL Small-Body Database (2,200 asteroids and comets), and VizieR (fixed stars) for our simulation epoch (`2026-06-28`):
+### 2. Fetch Orbital & Star States (Optional)
+A pre-generated `state.json` is included. To re-fetch or generate new initial conditions from JPL Horizons (massive planets), the JPL Small-Body Database (2,200 asteroids and comets), and VizieR (fixed stars) for our simulation epoch (`2026-06-28`):
 ```bash
-# This will write extended_state.json and download 1K planetary textures to textures/
+# This will write state.json and download 1K planetary textures to textures/
 uv run python fetch_state.py --asteroids-limit 2200
 ```
 

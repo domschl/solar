@@ -200,7 +200,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch initial conditions (Major bodies, comets, asteroids, stars).")
     parser.add_argument("--date", type=str, default="2026-06-28", help="Date of initial state (YYYY-MM-DD).")
     parser.add_argument("--asteroids-limit", type=int, default=2000, help="Number of asteroids to fetch.")
-    parser.add_argument("--output", type=str, default="extended_state.json", help="Path to output JSON file.")
+    parser.add_argument("--output", type=str, default="state.json", help="Path to output JSON file.")
     args = parser.parse_args()
 
     try:
@@ -654,7 +654,7 @@ def main() -> None:
     # Save to file
     with open(args.output, "w") as f:
         json.dump(output_data, f, indent=4)
-    print(f"\nSaved extended state to {args.output}")
+    print(f"\nSaved state to {args.output}")
 
     # 7. Download Planet Textures
     print("\n--- 7. Downloading Planet Textures ---")

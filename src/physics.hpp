@@ -44,12 +44,12 @@ void calculate_massless_accelerations(const std::vector<Body>& massive, std::vec
 void step_physics(std::vector<Body>& bodies, double dt);
 void step_physics_massless(const std::vector<Body>& massive, std::vector<Body>& massless, double dt);
 
-bool load_extended_state(const std::string& filepath, 
-                         std::vector<Body>& massive_bodies, 
-                         std::vector<Body>& minor_bodies, 
-                         std::vector<Star>& stars, 
-                         std::string& epoch_date,
-                         double& epoch_jd);
+bool load_state(const std::string& filepath, 
+                std::vector<Body>& massive_bodies, 
+                std::vector<Body>& minor_bodies, 
+                std::vector<Star>& stars, 
+                std::string& epoch_date,
+                double& epoch_jd);
 
 void update_trails(std::vector<Body>& bodies, size_t max_points = 1000);
 void reset_trails(std::vector<Body>& bodies);

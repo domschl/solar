@@ -208,19 +208,12 @@ void initialize_rotational_properties(Body& b) {
     }
 }
 
-bool load_initial_state(const std::string& filepath, std::vector<Body>& bodies, std::string& epoch_date) {
-    std::vector<Body> minor_dummy;
-    std::vector<Star> stars_dummy;
-    double epoch_jd_dummy = 0.0;
-    return load_extended_state(filepath, bodies, minor_dummy, stars_dummy, epoch_date, epoch_jd_dummy);
-}
-
-bool load_extended_state(const std::string& filepath, 
-                         std::vector<Body>& massive_bodies, 
-                         std::vector<Body>& minor_bodies, 
-                         std::vector<Star>& stars, 
-                         std::string& epoch_date,
-                         double& epoch_jd) {
+bool load_state(const std::string& filepath, 
+                std::vector<Body>& massive_bodies, 
+                std::vector<Body>& minor_bodies, 
+                std::vector<Star>& stars, 
+                std::string& epoch_date,
+                double& epoch_jd) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
         std::cerr << "Error: Could not open JSON system state file: " << filepath << std::endl;
